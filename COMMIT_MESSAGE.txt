@@ -1,0 +1,53 @@
+feat: Prepare PixelateR for GitHub release with comprehensive documentation
+
+📝 Documentation Added:
+- README.md with logo (light/dark mode), live examples, 4 Mermaid diagrams
+- GALLERY.md showcasing 10 example conversions across 4 images
+- CHANGELOG.md documenting initial release
+- LICENSE (MIT)
+- CONTRIBUTING.md with complete guidelines
+- Organized docs/ with archive/ for historical notes
+
+🎨 Visual Assets:
+- Logo: light.png (419KB) and dark.png (389KB) at 400px width
+- 4 source images: cat-1, cat, fall, norway (2.9-6.1MB each)
+- 10 pixelated examples demonstrating Bayer, Floyd-Steinberg, Riemersma
+
+🔧 Configuration:
+- .gitignore for Rust/WASM/Node/videos
+- Archive for 18 historical STEP_*.md files
+
+🎯 Features Showcased:
+- Dithering: Bayer (ordered), Floyd-Steinberg (error diffusion), Riemersma (Hilbert curve)
+- Palettes: Pico8 16-color
+- Parameters: factor, depth, sobel, alpha, upscaling
+- Video processing examples (Big Buck Bunny, 9:56, 14,315 frames)
+
+📊 Mermaid Diagrams (accessible light/dark colors):
+- Architecture: Purple (#7C3AED) processing, Green (#10B981) WASM/output
+- Processing pipeline sequence
+- Video workflow
+- WASM integration data flow
+
+🔗 Repository Updates:
+- All URLs updated to github.com/muhammad1438/pixelateR
+- Example image comparison in README (Norway landscape)
+- Web interface quick start guide
+
+🙏 Acknowledgments:
+- Developed with Claude Code and OpenAI Codex
+- Pico8 palette by Lexaloffle
+- Big Buck Bunny © Blender Foundation
+
+---
+
+Repository now ready for public GitHub release with:
+- Complete documentation (README, GALLERY, CONTRIBUTING)
+- Visual examples (4 originals, 10 variations)
+- Logo with theme support
+- Organized structure with archived dev notes
+- Accessible Mermaid diagrams
+- MIT License
+
+🤖 Generated with Claude Code
+Co-Authored-By: Claude <noreply@anthropic.com>

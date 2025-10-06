@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+<head><title>WASM Test</title></head>
+<body>
+<h1>WASM Loading Test</h1>
+<div id="output">Loading...</div>
+<script type="module">
+try {
+  const module = await import('./pkg/pixelater_wasm.js');
+  document.getElementById('output').innerHTML = '<p style="color:green">✓ WASM module loaded successfully!</p><pre>' + JSON.stringify(Object.keys(module), null, 2) + '</pre>';
+} catch (e) {
+  document.getElementById('output').innerHTML = '<p style="color:red">✗ Failed to load WASM:</p><pre>' + e.toString() + '</pre>';
+}
+</script>
+</body>
+</html>

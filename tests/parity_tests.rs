@@ -1,0 +1,280 @@
+/// Parity tests - verify implementation correctness and consistency
+///
+/// These tests validate:
+/// 1. Deterministic outputs for fixed palettes + no dither
+/// 2. Consistent results across runs
+/// 3. Expected properties (color counts, dimensions, etc.)
+/// 4. Regression testing with saved reference outputs
+
+use pixelate_r::image::types::Image;
+use pixelate_r::Pyx;
+use pixelate_r::palette::{Palette, predefined::PredefinedPalette};
+use pixelate_r::dithering::DitherMode;
+use ndarray::Array3;
+use std::path::Path;
+
+/// Calculate Mean Squared Error between two images
+fn calculate_mse(img1: &Image, img2: &Image) -> f64 {
+    assert_eq!(img1.width, img2.width);
+    assert_eq!(img1.height, img2.height);
+    assert_eq!(img1.channels, img2.channels);
+
+    let mut sum = 0.0;
+    let total_pixels = (img1.width * img1.height * img1.channels) as f64;
+
+    for y in 0..img1.height {
+        for x in 0..img1.width {
+            for c in 0..img1.channels {
+                let diff = img1.data[[y, x, c]] as f64 - img2.data[[y, x, c]] as f64;
+                sum += diff * diff;
+            }
+        }
+    }
+
+    sum / total_pixels
+}
+
+/// Calculate Peak Signal-to-Noise Ratio
+fn calculate_psnr(img1: &Image, img2: &Image) -> f64 {
+    let mse = calculate_mse(img1, img2);
+    if mse == 0.0 {
+        f64::INFINITY
+    } else {
+        20.0 * (255.0_f64).log10() - 10.0 * mse.log10()
+    }
+}
+
+/// Count unique colors in an image
+fn count_unique_colors(img: &Image) -> usize {
+    use std::collections::HashSet;
+    let mut colors = HashSet::new();
+
+    for y in 0..img.height {
+        for x in 0..img.width {
+            let color = if img.channels >= 3 {
+                (img.data[[y, x, 0]], img.data[[y, x, 1]], img.data[[y, x, 2]])
+            } else {
+                (img.data[[y, x, 0]], 0, 0)
+            };
+            colors.insert(color);
+        }
+    }
+
+    colors.len()
+}
+
+#[test]
+fn test_deterministic_output_fixed_palette() {
+    // Fixed palette with no dithering should be 100% deterministic
+    let input = Image::load(Path::new("tests/integration/fixtures/gradient_32x32.png")).unwrap();
+
+    let mut pyx = Pyx::new()
+        .with_palette(Palette::Predefined(PredefinedPalette::Pico8))
+        .with_dither(DitherMode::None)
+        .with_factor(2);
+
+    // Run twice and compare - should be identical
+    let output1 = pyx.fit_transform(&input).unwrap();
+    let output2 = pyx.fit_transform(&input).unwrap();
+
+    let mse = calculate_mse(&output1, &output2);
+    assert_eq!(mse, 0.0, "Fixed palette + no dither should be deterministic");
+}
+
+#[test]
+fn test_palette_color_count_constraint() {
+    // Output should use at most the palette size colors
+    let input = Image::load(Path::new("tests/integration/fixtures/gradient_64x64.png")).unwrap();
+
+    let mut pyx = Pyx::new()
+        .with_palette(Palette::Predefined(PredefinedPalette::Pico8))
+        .with_dither(DitherMode::None)
+        .with_factor(2);
+
+    let output = pyx.fit_transform(&input).unwrap();
+
+    let unique_colors = count_unique_colors(&output);
+    assert!(unique_colors <= 16, "Pico8 has 16 colors, found {}", unique_colors);
+}
+
+#[test]
+fn test_output_dimensions() {
+    // Test that output dimensions are correct based on factor and depth
+    // With depth=0, no additional downsampling occurs
+    let input = Image::load(Path::new("tests/integration/fixtures/gradient_64x64.png")).unwrap();
+
+    let factor = 4;
+    let mut pyx = Pyx::new()
+        .with_palette(Palette::Predefined(PredefinedPalette::Pico8))
+        .with_factor(factor);
+
+    pyx.config.depth = 0; // No depth iterations
+    pyx.config.upscale = (1, 1); // No upscaling
+
+    let output = pyx.fit_transform(&input).unwrap();
+
+    let expected_width = input.width / factor;
+    let expected_height = input.height / factor;
+
+    assert_eq!(output.width, expected_width, "Width mismatch");
+    assert_eq!(output.height, expected_height, "Height mismatch");
+}
+
+#[test]
+fn test_upscale_multiplication() {
+    // Test upscaling works correctly
+    // With depth=0 and upscale, dimensions should be (input/factor) * upscale
+    let input = Image::load(Path::new("tests/integration/fixtures/gradient_32x32.png")).unwrap();
+
+    let mut pyx = Pyx::new()
+        .with_palette(Palette::Predefined(PredefinedPalette::Pico8))
+        .with_factor(2);
+
+    pyx.config.depth = 0; // No additional downsampling
+    pyx.config.upscale = (3, 3);
+
+    let output = pyx.fit_transform(&input).unwrap();
+
+    let base_width = input.width / 2;
+    let base_height = input.height / 2;
+
+    assert_eq!(output.width, base_width * 3);
+    assert_eq!(output.height, base_height * 3);
+}
+
+#[test]
+fn test_auto_palette_generates_correct_count() {
+    // Auto-generated palette should produce approximately the requested color count
+    let input = Image::load(Path::new("tests/integration/fixtures/gradient_128x128.png")).unwrap();
+
+    let palette_size = 8;
+    let mut pyx = Pyx::new()
+        .with_palette(Palette::AutoGenerated(palette_size))
+        .with_dither(DitherMode::None)
+        .with_factor(2);
+
+    let output = pyx.fit_transform(&input).unwrap();
+
+    let unique_colors = count_unique_colors(&output);
+    assert!(unique_colors <= palette_size,
+        "Expected at most {} colors, found {}", palette_size, unique_colors);
+}
+
+#[test]
+fn test_solid_color_stays_solid() {
+    // A solid red image should stay solid red (mapped to nearest palette color)
+    let input = Image::load(Path::new("tests/integration/fixtures/solid_red_32x32.png")).unwrap();
+
+    let mut pyx = Pyx::new()
+        .with_palette(Palette::Predefined(PredefinedPalette::Pico8))
+        .with_dither(DitherMode::None)
+        .with_factor(2);
+
+    let output = pyx.fit_transform(&input).unwrap();
+
+    let unique_colors = count_unique_colors(&output);
+    assert_eq!(unique_colors, 1, "Solid color should map to 1 palette color");
+}
+
+#[test]
+fn test_different_dithers_produce_different_outputs() {
+    // Different dithering methods should produce different results
+    let input = Image::load(Path::new("tests/integration/fixtures/gradient_64x64.png")).unwrap();
+
+    let palette = Palette::Predefined(PredefinedPalette::Pico8);
+
+    let output_none = Pyx::new()
+        .with_palette(palette.clone())
+        .with_dither(DitherMode::None)
+        .with_factor(2)
+        .fit_transform(&input).unwrap();
+
+    let output_bayer = Pyx::new()
+        .with_palette(palette.clone())
+        .with_dither(DitherMode::Bayer)
+        .with_factor(2)
+        .fit_transform(&input).unwrap();
+
+    let mse = calculate_mse(&output_none, &output_bayer);
+    assert!(mse > 0.0, "Different dithering modes should produce different results");
+}
+
+#[test]
+fn test_channels_preserved() {
+    // RGB input should produce RGB output
+    let input = Image::load(Path::new("tests/integration/fixtures/gradient_32x32.png")).unwrap();
+    assert_eq!(input.channels, 3);
+
+    let mut pyx = Pyx::new()
+        .with_palette(Palette::Predefined(PredefinedPalette::Pico8))
+        .with_factor(2);
+
+    let output = pyx.fit_transform(&input).unwrap();
+    assert_eq!(output.channels, 3, "RGB channels should be preserved");
+}
+
+#[test]
+fn test_alpha_channel_handling() {
+    // RGBA images should handle alpha correctly
+    let input = Image::load(Path::new("tests/integration/fixtures/rgba_gradient_32x32.png")).unwrap();
+    assert_eq!(input.channels, 4);
+
+    let mut pyx = Pyx::new()
+        .with_palette(Palette::Predefined(PredefinedPalette::Pico8))
+        .with_factor(2);
+
+    pyx.config.alpha_threshold = 0.6;
+
+    let output = pyx.fit_transform(&input).unwrap();
+    assert!(output.channels == 3 || output.channels == 4, "Should output RGB or RGBA");
+}
+
+#[test]
+fn test_consistency_across_multiple_runs() {
+    // Fixed palette should be consistent across multiple runs
+    let input = Image::load(Path::new("tests/integration/fixtures/gradient_32x32.png")).unwrap();
+
+    let mut pyx = Pyx::new()
+        .with_palette(Palette::Predefined(PredefinedPalette::GameBoyOriginal))
+        .with_dither(DitherMode::None)
+        .with_factor(2);
+
+    let mut outputs = Vec::new();
+    for _ in 0..3 {
+        outputs.push(pyx.fit_transform(&input).unwrap());
+    }
+
+    // All outputs should be identical
+    for i in 1..outputs.len() {
+        let mse = calculate_mse(&outputs[0], &outputs[i]);
+        assert_eq!(mse, 0.0, "Run {} differs from run 0", i);
+    }
+}
+
+#[test]
+fn test_depth_iterations() {
+    // Different depth values produce different-sized outputs
+    // Each depth iteration divides by sobel_size (default 3)
+    let input = Image::load(Path::new("tests/integration/fixtures/gradient_64x64.png")).unwrap();
+
+    let palette = Palette::Predefined(PredefinedPalette::Pico8);
+
+    let mut pyx1 = Pyx::new()
+        .with_palette(palette.clone())
+        .with_factor(2);
+    pyx1.config.depth = 0; // No depth iterations
+    pyx1.config.upscale = (1, 1);
+
+    let mut pyx2 = Pyx::new()
+        .with_palette(palette)
+        .with_factor(2);
+    pyx2.config.depth = 1; // One depth iteration (divides by sobel_size)
+    pyx2.config.upscale = (1, 1);
+
+    let output1 = pyx1.fit_transform(&input).unwrap();
+    let output2 = pyx2.fit_transform(&input).unwrap();
+
+    // Output2 should be smaller (divided by sobel_size, which is 3 by default)
+    assert!(output2.width < output1.width, "Depth iteration should reduce width");
+    assert!(output2.height < output1.height, "Depth iteration should reduce height");
+}

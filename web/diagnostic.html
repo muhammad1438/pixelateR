@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html>
+<head><title>Diagnostic</title></head>
+<body>
+<h1>PixelateR Diagnostic</h1>
+<button id="test">Test WASM</button>
+<pre id="output"></pre>
+<script type="module">
+const output = document.getElementById('output');
+const log = (msg) => output.textContent += msg + '\n';
+
+document.getElementById('test').addEventListener('click', async () => {
+  output.textContent = '';
+  log('Starting diagnostic...');
+  
+  try {
+    log('1. Importing WASM module...');
+    const wasmModule = await import('./pkg/pixelater_wasm.js');
+    log('✓ WASM module imported');
+    log('  Available exports: ' + Object.keys(wasmModule).join(', '));
+    
+    log('\n2. Initializing WASM...');
+    await wasmModule.default();
+    log('✓ WASM initialized');
+    
+    log('\n3. Testing preview function...');
+    // Create a simple 2x2 red image
+    const testData = new Uint8Array([
+      255,0,0,255,  255,0,0,255,
+      255,0,0,255,  255,0,0,255
+    ]);
+    const config = JSON.stringify({
+      factor: 2,
+      depth: 0,
+      palette_mode: "auto",
+      palette_value: "4",
+      dither: "none",
+      brightness: 0,
+      contrast: 0,
+      quiet: true
+    });
+    
+    log('  Input: 2x2 RGBA image');
+    log('  Config: ' + config);
+    
+    const result = await wasmModule.preview(testData, 2, 2, 4, 1, config);
+    log('✓ Preview returned ' + result.length + ' bytes');
+    log('\n✅ ALL TESTS PASSED - WASM is working!');
+    
+  } catch (e) {
+    log('\n❌ ERROR: ' + e.toString());
+    log('Stack: ' + e.stack);
+  }
+});
+
+log('Click "Test WASM" button to run diagnostic');
+</script>
+</body>
+</html>

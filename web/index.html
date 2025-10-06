@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PixelateR — Web GUI (M3)</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="app-bar" role="banner">
+      <img src="/dark.png" alt="PixelateR logo" class="app-logo" id="logo-dark">
+      <img src="/light.png" alt="PixelateR logo" class="app-logo" id="logo-light" style="display: none;">
+      <h1 aria-label="PixelateR application">PixelateR</h1>
+      <nav class="tabs" role="tablist" aria-label="Primary sections">
+        <button id="tab-image" class="tab active" data-tab="image" role="tab" aria-selected="true" aria-controls="panel-image">Image</button>
+        <button id="tab-advanced" class="tab" data-tab="advanced" role="tab" aria-selected="false" aria-controls="panel-advanced">Advanced</button>
+        <button id="tab-presets" class="tab" data-tab="presets" role="tab" aria-selected="false" aria-controls="panel-presets">Presets</button>
+        <button id="tab-video" class="tab" data-tab="video" role="tab" aria-selected="false" aria-controls="panel-video">Video</button>
+      </nav>
+      <div class="spacer"></div>
+      <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo last action" disabled>↶ Undo</button>
+      <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo last action" disabled>↷ Redo</button>
+      <button id="openFile" title="Open image" aria-label="Open image file">📁 Open</button>
+      <button id="exportImg" title="Export PNG" aria-label="Export as PNG">💾 Export</button>
+      <button id="themeToggle" title="Toggle theme" aria-label="Toggle light or dark theme">🌓 Theme</button>
+    </header>
+    <main class="container">
+      <aside class="panel" role="complementary" aria-label="Controls panel">
+        <!-- Global processing controls (always visible) -->
+        <div class="section">
+          <h2>Processing</h2>
+          <label title="Downscale factor. 2–8 typical. Higher = chunkier pixels.">Factor <input type="number" id="factor" min="1" max="20" value="4" /></label>
+          <label title="Downsampling iterations (0–3). More preserves edges, more compute.">Depth <input type="number" id="depth" min="0" max="3" value="0" /></label>
+          <label title="Sobel kernel size (3–5 typical). Larger emphasizes edges.">Sobel <input type="number" id="sobel" min="2" max="10" value="3" /></label>
+          <label title="Alpha threshold 0–1. Pixels below are transparent.">Alpha <input type="number" id="alpha" min="0" max="1" step="0.05" value="0.6" /></label>
+        </div>
+        <div class="section">
+          <h2>Image Adjustments</h2>
+          <label title="Brightness adjustment: -1.0 (darker) to 1.0 (brighter)">Brightness <input type="range" id="brightness" min="-1" max="1" step="0.05" value="0" /></label>
+          <label title="Contrast adjustment: -1.0 (less contrast) to 1.0 (more contrast)">Contrast <input type="range" id="contrast" min="-1" max="1" step="0.05" value="0" /></label>
+        </div>
+        <div class="section">
+          <h2>Palette</h2>
+            <label title="Auto: generate N colors. Predefined: built-in palettes. Custom: HEX list.">
+              Palette Mode
+              <select id="paletteMode">
+                <option value="auto">Auto</option>
+                <option value="predefined">Predefined</option>
+                <option value="custom">Custom</option>
+              </select>
+            </label>
+            <div id="paletteAuto" class="sub">
+              <label title="Palette size 1–256. 6–16 typical.">Colors <input id="paletteValue" type="number" min="1" max="256" value="8" /></label>
+            </div>
+            <div id="palettePre" class="sub hidden">
+              <label>Preset
+                <select id="palettePreset">
+                  <option>MonoBW</option>
+                  <option>Pico8</option>
+                  <option>GameBoyOriginal</option>
+                  <option>MicrosoftWindows16</option>
+                </select>
+              </label>
+            </div>
+            <div id="paletteCustom" class="sub hidden">
+              <label>HEX Colors (comma-separated)</label>
+              <input id="paletteHex" type="text" placeholder="#ff00ff,#112233" title="Comma‑separated HEX colors (#rrggbb). Click swatches to remove." />
+              <div class="row">
+                <input id="addHex" type="color" value="#000000" />
+                <button id="addHexBtn" type="button">Add</button>
+              </div>
+              <div id="swatches" class="swatches" aria-label="Custom palette swatches"></div>
+            </div>
+          </div>
+          <div class="section">
+            <h2>Dithering</h2>
+            <label title="Ordered (Bayer) vs error diffusion (Floyd/Atkinson).">
+              Method
+              <select id="dither">
+                <option value="none">None</option>
+                <option value="naive">Naive</option>
+                <option value="bayer">Bayer</option>
+                <option value="floyd">Floyd-Steinberg</option>
+                <option value="atkinson">Atkinson</option>
+                <option value="riemersma">Riemersma</option>
+              </select>
+            </label>
+            <label title="0–1. Lower = softer pattern; higher = stronger.">Strength <input type="range" id="ditherStrength" min="0" max="1" step="0.05" value="0.13" /></label>
+          </div>
+        </div>
+
+        <!-- Tab-specific panels -->
+        <div id="panel-image" class="tab-panel active" data-tab-panel="image" role="tabpanel" aria-labelledby="tab-image">
+          <!-- Image-specific controls can go here if needed -->
+        </div>
+
+        <div id="panel-presets" class="tab-panel" data-tab-panel="presets" role="tabpanel" aria-labelledby="tab-presets">
+          <div class="section">
+            <h2>Presets</h2>
+            <div class="row">
+              <button type="button" class="preset" data-preset="gameboy">Game Boy</button>
+              <button type="button" class="preset" data-preset="pico8">Pico-8</button>
+              <button type="button" class="preset" data-preset="newspaper">Newspaper Dither</button>
+              <button type="button" class="preset" data-preset="posterize">Posterize</button>
+            </div>
+            <div class="row" style="margin-top:8px;">
+              <label>Seed <input type="number" id="randSeed" value="42" /></label>
+              <button type="button" id="randomize">Randomize</button>
+            </div>
+            <div class="row" style="margin-top:8px; gap:10px;">
+              <button type="button" id="savePreset" title="Save current settings as preset JSON">Save Current as Preset</button>
+              <button type="button" id="loadPreset" title="Load preset JSON">Load Preset</button>
+              <input type="file" id="loadPresetFile" accept="application/json" hidden />
+            </div>
+          </div>
+        </div>
+
+        <div id="panel-video" class="tab-panel" data-tab-panel="video" role="tabpanel" aria-labelledby="tab-video">
+          <div class="section">
+            <h2>Video</h2>
+            <div class="row">
+              <button type="button" id="openVideoBtn" title="Select a local video file to process.">Open Video</button>
+              <button type="button" id="playPause" title="Toggle preview playback.">Play</button>
+              <label title="Preview/record rate. 24–60 typical.">FPS <input type="number" id="videoFps" min="1" max="60" step="1" value="30" /></label>
+              <button type="button" id="snapshotBtn" title="Save current frame as PNG">Snapshot</button>
+            </div>
+            <label title="Scrub through the current video.">Seek <input type="range" id="videoSeek" min="0" max="100" step="0.01" value="0" /></label>
+            <label title="Higher = faster preview (lower res).">Preview Scale (video) <input type="range" id="videoPreviewScale" min="1" max="4" step="1" value="1" /></label>
+          </div>
+          <div class="section">
+            <h2>Sequence</h2>
+            <label title="Re-learn palette on scene changes or every N frames."><input type="checkbox" id="refitPalette" /> Refit palette on keyframes</label>
+            <label title="Frames between forced refits. 0 = only scene-based refits.">Keyframe interval <input type="number" id="keyInterval" min="0" step="1" value="0" /></label>
+            <label title="0–1. 0.2–0.4 recommended for typical cuts.">Scene sensitivity <input type="number" id="sceneSens" min="0" max="1" step="0.05" value="0.3" /></label>
+            <label title="Crop letterbox bars from the top before processing.">Pad Top <input type="number" id="padTop" min="0" step="1" value="0" /></label>
+            <label title="Crop letterbox bars from the bottom before processing.">Pad Bottom <input type="number" id="padBottom" min="0" step="1" value="0" /></label>
+            <div class="row" style="margin-top:6px;">
+              <button type="button" id="autoCrop" title="Detect black letterbox bars and fill pad values">Auto‑crop letterbox</button>
+            </div>
+          </div>
+          <div class="section">
+            <h2>Export</h2>
+            <div class="row">
+              <button type="button" id="exportWebM" title="Record the processed canvas as WebM (real‑time).">Start Export</button>
+              <button type="button" id="stopExport" disabled title="Stop recording and download.">Stop</button>
+              <button type="button" id="exportFrames" title="Export a frame‑accurate PNG sequence as a TAR archive">Export Frames (TAR)</button>
+            </div>
+            <div class="row" style="margin-top:8px; gap:10px; align-items: center;">
+              <label title="Preferred encoder (WebCodecs). Fallback to MediaRecorder if unsupported.">
+                Codec
+                <select id="encCodec">
+                  <option value="vp9" selected>VP9</option>
+                  <option value="vp8">VP8</option>
+                </select>
+              </label>
+              <label title="Output container for WebCodecs exports.">
+                Container
+                <select id="encContainer">
+                  <option value="webm" selected>WebM (recommended)</option>
+                  <option value="ivf">IVF (raw)</option>
+                </select>
+              </label>
+              <label title="Quality preset for export. Custom lets you set bitrate.">
+                Quality
+                <select id="encQuality">
+                  <option value="low">Low</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="high">High</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </label>
+              <label title="Target video bitrate (kilobits per second)." id="encBitrateWrap">
+                Bitrate (kbps)
+                <input type="number" id="encBitrate" min="100" step="100" value="4000" />
+              </label>
+            </div>
+            <small>Experimental: records the processed canvas via MediaRecorder.</small>
+          </div>
+        </div>
+        <div id="panel-advanced" class="tab-panel" data-tab-panel="advanced" role="tabpanel" aria-labelledby="tab-advanced">
+          <div class="section">
+            <h2>Filters</h2>
+            <label title="Noise reduction step. Disabled in WASM; enabled in CLI."><input type="checkbox" id="svd" checked /> SVD Preprocessing</label>
+            <label title="Contrast boost 0–1. 0.2–0.5 subtle.">CLAHE Strength <input type="range" id="clahe" min="0" max="1" step="0.05" value="0.4" /></label>
+            <label title="0.7–1.5 typical. Higher = more color.">Saturation × <input type="number" id="satMul" min="0" max="3" step="0.1" value="1.2" /></label>
+            <label title="0.8–1.4 typical. Higher = brighter.">Value × <input type="number" id="valMul" min="0" max="3" step="0.1" value="1.2" /></label>
+            <label title="Higher = faster preview (lower res). Export/transform is full detail.">Preview Scale (1=full, higher=faster) <input type="range" id="previewScale" min="1" max="4" step="1" value="2" /></label>
+          </div>
+          <div class="section">
+            <h2>Edge Overlay</h2>
+            <label title="Draw outlines on strong edges (thresholded)."><input type="checkbox" id="edgeOn" /> Enable</label>
+            <label title="Blend strength 0–1. Higher = stronger outlines.">Intensity <input type="range" id="edgeInt" min="0" max="1" step="0.05" value="0.5" /></label>
+            <label title="Edge detection threshold 0–1. Higher = fewer edges.">Threshold <input type="range" id="edgeTh" min="0" max="1" step="0.01" value="0.15" /></label>
+            <label title="Edge color. Adaptive tone mapping improves visibility on light/dark areas.">Color <input type="color" id="edgeCol" value="#000000" /></label>
+          </div>
+        </div>
+      </aside>
+      <section class="stage">
+        <div class="compare-container">
+          <canvas id="origCanvas" width="640" height="360" style="display:none;"></canvas>
+          <canvas id="canvas" width="640" height="360"></canvas>
+          <div id="compareDivider" class="compare-divider" style="display:none;"></div>
+          <div class="compare-controls">
+            <label><input type="checkbox" id="compareToggle" /> Compare</label>
+            <input type="range" id="compareSplit" min="0" max="100" value="50" />
+            <label><input type="checkbox" id="loupeToggle" /> Loupe</label>
+          </div>
+          <div id="loupe" class="loupe">
+            <canvas id="loupeCanvas" class="loupe-canvas" width="120" height="120"></canvas>
+            <div id="loupeInfo" class="loupe-info">RGB: -, HEX: -</div>
+          </div>
+        </div>
+        <video id="video" hidden playsinline></video>
+        <video id="webcam" hidden autoplay playsinline></video>
+        <div class="zoom-controls" aria-label="Zoom controls">
+          <button id="zoomOut" title="Zoom out (Ctrl + wheel)">−</button>
+          <div class="zoom-readout" id="zoomReadout">100%</div>
+          <button id="zoomIn" title="Zoom in (Ctrl + wheel)">+</button>
+          <button id="zoomReset" title="Reset zoom (double‑click canvas)">Reset</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Export HUD -->
+    <div id="exportHud" class="export-hud" aria-live="polite">
+      <span class="dot" title="Recording..." aria-hidden="true"></span>
+      <span class="stat">Time: <span id="exportTime">00:00</span></span>
+      <span class="stat">Frames: <span id="exportFrames">0</span></span>
+      <span class="stat">FPS: <span id="exportFps">0</span></span>
+    </div>
+
+    <!-- Debug Console -->
+    <div id="debug-console" class="debug-console minimized">
+      <div class="debug-resize-handle" id="debug-resize"></div>
+      <div class="debug-header" id="debug-header">
+        <span>Debug Console</span>
+        <button id="debug-toggle" class="debug-btn" title="Toggle console">▲</button>
+        <button id="debug-clear" class="debug-btn" title="Clear console">✕</button>
+      </div>
+      <div id="debug-output" class="debug-output"></div>
+    </div>
+
+    <input type="file" id="fileInput" accept="image/*" hidden />
+    <input type="file" id="videoInput" accept="video/*" hidden />
+
+    <!-- After building: ensure /pkg/pixelater_wasm.js exists -->
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+  </html>
