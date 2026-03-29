@@ -1,249 +1,574 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PixelateR — Web GUI (M3)</title>
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <!-- Content Security Policy: Allow scripts/styles from self and trusted CDNs,
+         images from self/data/CDNs, fonts from Google, and necessary inline scripts/styles -->
+    <meta http-equiv="Content-Security-Policy"
+          content="default-src 'self';
+                   script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com;
+                   style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+                   font-src 'self' https://fonts.gstatic.com;
+                   img-src 'self' data: blob: https:;
+                   connect-src 'self' blob:;
+                   worker-src 'self' blob:;
+                   media-src 'self' blob:;">
+    <title>PIXELATER // Digital Darkroom</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    
+    <!-- Distinctive Technical Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
     <link rel="stylesheet" href="/src/style.css" />
-  </head>
-  <body>
-    <header class="app-bar" role="banner">
-      <img src="/dark.png" alt="PixelateR logo" class="app-logo" id="logo-dark">
-      <img src="/light.png" alt="PixelateR logo" class="app-logo" id="logo-light" style="display: none;">
-      <h1 aria-label="PixelateR application">PixelateR</h1>
-      <nav class="tabs" role="tablist" aria-label="Primary sections">
-        <button id="tab-image" class="tab active" data-tab="image" role="tab" aria-selected="true" aria-controls="panel-image">Image</button>
-        <button id="tab-advanced" class="tab" data-tab="advanced" role="tab" aria-selected="false" aria-controls="panel-advanced">Advanced</button>
-        <button id="tab-presets" class="tab" data-tab="presets" role="tab" aria-selected="false" aria-controls="panel-presets">Presets</button>
-        <button id="tab-video" class="tab" data-tab="video" role="tab" aria-selected="false" aria-controls="panel-video">Video</button>
-      </nav>
-      <div class="spacer"></div>
-      <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo last action" disabled>↶ Undo</button>
-      <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo last action" disabled>↷ Redo</button>
-      <button id="openFile" title="Open image" aria-label="Open image file">📁 Open</button>
-      <button id="exportImg" title="Export PNG" aria-label="Export as PNG">💾 Export</button>
-      <button id="themeToggle" title="Toggle theme" aria-label="Toggle light or dark theme">🌓 Theme</button>
-    </header>
-    <main class="container">
-      <aside class="panel" role="complementary" aria-label="Controls panel">
-        <!-- Global processing controls (always visible) -->
-        <div class="section">
-          <h2>Processing</h2>
-          <label title="Downscale factor. 2–8 typical. Higher = chunkier pixels.">Factor <input type="number" id="factor" min="1" max="20" value="4" /></label>
-          <label title="Downsampling iterations (0–3). More preserves edges, more compute.">Depth <input type="number" id="depth" min="0" max="3" value="0" /></label>
-          <label title="Sobel kernel size (3–5 typical). Larger emphasizes edges.">Sobel <input type="number" id="sobel" min="2" max="10" value="3" /></label>
-          <label title="Alpha threshold 0–1. Pixels below are transparent.">Alpha <input type="number" id="alpha" min="0" max="1" step="0.05" value="0.6" /></label>
+    
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "phosphor": "#00ff88",
+                        "phosphor-dim": "#00cc6a",
+                        "phosphor-glow": "#00ff8840",
+                        "amber": "#ffb000",
+                        "magenta": "#ff006e",
+                        "cyan": "#00d4ff",
+                        "surface": "#0a0a0c",
+                        "surface-elevated": "#12121a",
+                        "surface-panel": "#16161f",
+                        "surface-card": "#1a1a24",
+                        "border": "#2a2a3a",
+                        "border-bright": "#3a3a4a",
+                        "text-primary": "#e8e8ec",
+                        "text-muted": "#8888a0",
+                        "text-dim": "#5a5a70"
+                    },
+                    fontFamily: {
+                        "mono": ["JetBrains Mono", "monospace"],
+                        "display": ["Silkscreen", "monospace"],
+                        "body": ["Space Grotesk", "sans-serif"]
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+        
+        /* Base setup */
+        body { 
+            font-family: 'JetBrains Mono', monospace; 
+            background-color: #0a0a0c; 
+            color: #e8e8ec; 
+            overflow: hidden;
+        }
+        
+        /* CRT Scanlines Overlay */
+        .scanlines::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: repeating-linear-gradient(
+                0deg,
+                transparent,
+                transparent 2px,
+                rgba(0, 255, 136, 0.015) 2px,
+                rgba(0, 255, 136, 0.015) 4px
+            );
+            pointer-events: none;
+            z-index: 9999;
+        }
+        
+        /* Pixel Grid Background */
+        .pixel-grid {
+            background-image: 
+                linear-gradient(rgba(42, 42, 58, 0.3) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(42, 42, 58, 0.3) 1px, transparent 1px);
+            background-size: 8px 8px;
+        }
+        
+        /* Custom Scrollbar - Terminal Style */
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #12121a; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { 
+            background: linear-gradient(180deg, #00ff88, #00cc6a); 
+            border-radius: 3px; 
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #00ff88; }
+        
+        /* Tab Panels */
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+        
+        /* Input Styling - Terminal Aesthetic */
+        input[type="number"], input[type="text"], select {
+            background-color: #0a0a0c !important; 
+            color: #00ff88 !important; 
+            border: 1px solid #2a2a3a !important; 
+            padding: 6px 10px !important; 
+            border-radius: 4px !important; 
+            width: 100%; 
+            box-sizing: border-box; 
+            font-size: 11px;
+            font-family: 'JetBrains Mono', monospace;
+            box-shadow: inset 0 1px 2px rgba(0,0,0,0.4);
+        }
+        input[type="number"]:focus, input[type="text"]:focus, select:focus {
+            border-color: #00ff88 !important;
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(0, 255, 136, 0.2), inset 0 1px 2px rgba(0,0,0,0.4);
+        }
+        input[type="color"] { 
+            background: none; 
+            border: 2px solid #2a2a3a; 
+            padding: 2px; 
+            width: 28px; 
+            height: 28px; 
+            cursor: pointer;
+            border-radius: 4px;
+        }
+        input[type="range"] { 
+            accent-color: #00ff88; 
+            margin-top: 4px; 
+        }
+        
+        /* Stage */
+        .stage { 
+            background: transparent; 
+            flex: 1; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            position: relative; 
+        }
+        canvas { 
+            max-width: 100%; 
+            max-height: 100%; 
+            object-fit: contain; 
+            image-rendering: pixelated;
+        }
+        
+        /* Glow Effects */
+        .glow-text {
+            text-shadow: 0 0 10px currentColor, 0 0 20px currentColor;
+        }
+        .glow-border {
+            box-shadow: 0 0 15px rgba(0, 255, 136, 0.3), inset 0 0 15px rgba(0, 255, 136, 0.05);
+        }
+        
+        /* Status Indicator */
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #00ff88;
+            box-shadow: 0 0 8px #00ff88, 0 0 16px #00ff88;
+            animation: pulse-glow 2s ease-in-out infinite;
+        }
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 1; box-shadow: 0 0 8px #00ff88, 0 0 16px #00ff88; }
+            50% { opacity: 0.6; box-shadow: 0 0 4px #00ff88, 0 0 8px #00ff88; }
+        }
+        
+        /* Flicker Animation for Retro Feel */
+        @keyframes flicker {
+            0%, 100% { opacity: 1; }
+            92% { opacity: 1; }
+            93% { opacity: 0.8; }
+            94% { opacity: 1; }
+            96% { opacity: 0.9; }
+            97% { opacity: 1; }
+        }
+        .flicker { animation: flicker 8s infinite; }
+    </style>
+</head>
+<body class="selection:bg-phosphor selection:text-surface scanlines">
+
+<!-- Hidden file inputs -->
+<input type="file" id="fileInput" accept="image/*" hidden />
+<input type="file" id="videoInput" accept="video/*" hidden />
+<input type="file" id="loadPresetFile" accept="application/json" hidden />
+
+<!-- Export Modal -->
+<div id="exportModalOverlay" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/80 backdrop-blur-sm">
+    <div class="bg-surface-panel w-full max-w-xl flex flex-col border border-border glow-border">
+        <!-- Modal Header -->
+        <div class="px-5 py-4 flex items-center justify-between border-b border-border bg-surface-elevated">
+            <div class="flex items-center gap-3">
+                <span class="material-symbols-outlined text-phosphor text-xl">output</span>
+                <h2 class="font-mono font-bold text-sm tracking-tight text-phosphor uppercase">Export // Output</h2>
+            </div>
+            <button class="text-text-muted hover:text-phosphor transition-colors" onclick="document.getElementById('exportModalOverlay').classList.add('hidden'); document.getElementById('exportModalOverlay').classList.remove('flex');">
+                <span class="material-symbols-outlined">close</span>
+            </button>
         </div>
-        <div class="section">
-          <h2>Image Adjustments</h2>
-          <label title="Brightness adjustment: -1.0 (darker) to 1.0 (brighter)">Brightness <input type="range" id="brightness" min="-1" max="1" step="0.05" value="0" /></label>
-          <label title="Contrast adjustment: -1.0 (less contrast) to 1.0 (more contrast)">Contrast <input type="range" id="contrast" min="-1" max="1" step="0.05" value="0" /></label>
+        
+        <!-- Modal Body -->
+        <div class="p-5 space-y-4 text-xs">
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="font-mono text-[10px] text-text-muted uppercase tracking-wider mb-1 block">Codec</label>
+                    <select id="encCodec"><option value="vp9" selected>VP9</option><option value="vp8">VP8</option></select>
+                </div>
+                <div>
+                    <label class="font-mono text-[10px] text-text-muted uppercase tracking-wider mb-1 block">Container</label>
+                    <select id="encContainer"><option value="webm" selected>WebM</option><option value="ivf">IVF (raw)</option></select>
+                </div>
+                <div>
+                    <label class="font-mono text-[10px] text-text-muted uppercase tracking-wider mb-1 block">Quality</label>
+                    <select id="encQuality"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="custom">Custom</option></select>
+                </div>
+                <div id="encBitrateWrap">
+                    <label class="font-mono text-[10px] text-text-muted uppercase tracking-wider mb-1 block">Bitrate (kbps)</label>
+                    <input id="encBitrate" type="number" min="100" step="100" value="4000" />
+                </div>
+                <div class="col-span-2 mt-2">
+                    <button id="exportFrames" class="w-full py-2 bg-surface-card border border-border text-text-primary font-mono font-semibold text-[11px] uppercase tracking-wider hover:border-phosphor hover:text-phosphor transition-all">Export Frames (TAR)</button>
+                </div>
+            </div>
         </div>
-        <div class="section">
-          <h2>Palette</h2>
-            <label title="Auto: generate N colors. Predefined: built-in palettes. Custom: HEX list.">
-              Palette Mode
-              <select id="paletteMode">
-                <option value="auto">Auto</option>
-                <option value="predefined">Predefined</option>
-                <option value="custom">Custom</option>
-              </select>
-            </label>
-            <div id="paletteAuto" class="sub">
-              <label title="Palette size 1–256. 6–16 typical.">Colors <input id="paletteValue" type="number" min="1" max="256" value="8" /></label>
+        
+        <!-- Modal Footer -->
+        <div class="px-5 py-4 bg-surface-elevated flex justify-end gap-3 border-t border-border">
+            <button class="px-4 py-2 font-mono font-semibold text-[10px] uppercase tracking-wider text-text-muted hover:text-text-primary transition-colors" onclick="document.getElementById('exportModalOverlay').classList.add('hidden'); document.getElementById('exportModalOverlay').classList.remove('flex');">Cancel</button>
+            <button id="exportWebM" class="px-4 py-2 bg-phosphor text-surface font-mono font-bold text-[10px] uppercase tracking-wider hover:bg-phosphor-dim transition-colors">Start Export</button>
+            <button id="stopExport" class="px-4 py-2 bg-magenta text-white font-mono font-bold text-[10px] uppercase tracking-wider hover:bg-magenta/80 transition-colors" disabled>Stop</button>
+            <button id="exportImg" class="px-4 py-2 bg-amber text-surface font-mono font-bold text-[10px] uppercase tracking-wider hover:bg-amber/80 transition-colors">Export PNG</button>
+        </div>
+    </div>
+</div>
+
+<!-- Header -->
+<header class="fixed top-0 left-0 w-full z-50 flex justify-between items-center px-5 bg-surface/95 backdrop-blur-xl h-11 border-b border-border">
+    <div class="flex items-center gap-6">
+        <!-- Logo -->
+        <div class="flex items-center gap-3">
+            <img src="/dark.png" alt="logo" class="h-5 hidden" id="logo-dark">
+            <img src="/light.png" alt="logo" class="h-5" id="logo-light">
+            <div class="flex items-center gap-2">
+                <span class="font-display text-base tracking-tight text-phosphor">PIXELATER</span>
+                <span class="text-text-dim text-[10px] font-mono">// v2.0</span>
             </div>
-            <div id="palettePre" class="sub hidden">
-              <label>Preset
-                <select id="palettePreset">
-                  <option>MonoBW</option>
-                  <option>Pico8</option>
-                  <option>GameBoyOriginal</option>
-                  <option>MicrosoftWindows16</option>
-                </select>
-              </label>
+        </div>
+        
+        <!-- Nav Actions -->
+        <nav class="hidden md:flex items-center gap-1">
+            <button id="openFile" class="flex items-center gap-1.5 px-3 py-1.5 text-[10px] uppercase tracking-widest font-mono font-semibold text-phosphor hover:bg-phosphor/10 transition-colors border border-transparent hover:border-phosphor/30">
+                <span class="material-symbols-outlined text-sm">folder_open</span>
+                Open
+            </button>
+            <button id="undo" class="flex items-center gap-1.5 px-2 py-1.5 text-[10px] uppercase tracking-widest font-mono text-text-muted hover:text-text-primary transition-colors disabled:opacity-30" disabled>
+                <span class="material-symbols-outlined text-sm">undo</span>
+            </button>
+            <button id="redo" class="flex items-center gap-1.5 px-2 py-1.5 text-[10px] uppercase tracking-widest font-mono text-text-muted hover:text-text-primary transition-colors disabled:opacity-30" disabled>
+                <span class="material-symbols-outlined text-sm">redo</span>
+            </button>
+        </nav>
+    </div>
+    
+    <div class="flex items-center gap-3">
+        <button onclick="document.getElementById('exportModalOverlay').classList.remove('hidden'); document.getElementById('exportModalOverlay').classList.add('flex');" class="flex items-center gap-2 px-3 py-1.5 bg-phosphor/10 border border-phosphor/30 text-phosphor font-mono font-semibold text-[10px] uppercase tracking-wider hover:bg-phosphor/20 transition-colors">
+            <span class="material-symbols-outlined text-sm">output</span>
+            Export
+        </button>
+        <div class="flex items-center gap-2">
+            <div class="status-dot"></div>
+            <button id="themeToggle" class="text-text-muted hover:text-phosphor transition-colors">
+                <span class="material-symbols-outlined text-lg">dark_mode</span>
+            </button>
+        </div>
+    </div>
+</header>
+
+<div class="flex h-screen pt-11 text-[11px]">
+    
+    <!-- Sidebar Navigation -->
+    <aside class="w-14 flex flex-col items-center py-4 bg-surface-elevated border-r border-border z-40 tabs" role="tablist">
+        <button id="tab-image" class="tab active p-2.5 w-11 h-11 flex justify-center items-center mb-2 text-text-muted hover:text-phosphor hover:bg-phosphor/10 transition-all [&.active]:text-phosphor [&.active]:bg-phosphor/10 [&.active]:shadow-[inset_0_0_0_1px_#00ff8840]" data-tab="image" role="tab" title="Image Processing">
+            <span class="material-symbols-outlined text-xl">image</span>
+        </button>
+        <button id="tab-advanced" class="tab p-2.5 w-11 h-11 flex justify-center items-center mb-2 text-text-muted hover:text-phosphor hover:bg-phosphor/10 transition-all [&.active]:text-phosphor [&.active]:bg-phosphor/10 [&.active]:shadow-[inset_0_0_0_1px_#00ff8840]" data-tab="advanced" role="tab" title="Advanced Settings">
+            <span class="material-symbols-outlined text-xl">tune</span>
+        </button>
+        <button id="tab-presets" class="tab p-2.5 w-11 h-11 flex justify-center items-center mb-2 text-text-muted hover:text-phosphor hover:bg-phosphor/10 transition-all [&.active]:text-phosphor [&.active]:bg-phosphor/10 [&.active]:shadow-[inset_0_0_0_1px_#00ff8840]" data-tab="presets" role="tab" title="Presets">
+            <span class="material-symbols-outlined text-xl">auto_awesome</span>
+        </button>
+        <button id="tab-video" class="tab p-2.5 w-11 h-11 flex justify-center items-center mb-2 text-text-muted hover:text-phosphor hover:bg-phosphor/10 transition-all [&.active]:text-phosphor [&.active]:bg-phosphor/10 [&.active]:shadow-[inset_0_0_0_1px_#00ff8840]" data-tab="video" role="tab" title="Video Processing">
+            <span class="material-symbols-outlined text-xl">movie</span>
+        </button>
+    </aside>
+
+    <!-- Control Panels -->
+    <div class="w-[280px] bg-surface-panel border-r border-border overflow-y-auto custom-scrollbar flex-shrink-0">
+        <div class="p-4">
+            
+            <!-- Global Processing Controls -->
+            <div class="mb-5 pb-5 border-b border-border space-y-4">
+                <div class="flex items-center gap-2 mb-3">
+                    <span class="material-symbols-outlined text-phosphor text-sm">settings_suggest</span>
+                    <h3 class="font-mono font-bold text-[9px] text-text-muted uppercase tracking-widest">Core Processing</h3>
+                </div>
+                <div class="flex items-center justify-between">
+                    <label class="font-mono text-[10px] text-text-muted uppercase tracking-wider w-1/3">Factor</label>
+                    <input type="number" id="factor" min="1" max="20" value="4" class="w-2/3" />
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="font-mono text-[10px] text-text-muted uppercase tracking-wider block mb-1">Depth</label>
+                        <input type="number" id="depth" min="0" max="3" value="0" />
+                    </div>
+                    <div>
+                        <label class="font-mono text-[10px] text-text-muted uppercase tracking-wider block mb-1">Sobel</label>
+                        <input type="number" id="sobel" min="2" max="10" value="3" />
+                    </div>
+                </div>
+                <div>
+                    <label class="font-mono text-[10px] text-text-muted uppercase tracking-wider block mb-1">Alpha Threshold</label>
+                    <input type="number" id="alpha" min="0" max="1" step="0.05" value="0.6" />
+                </div>
             </div>
-            <div id="paletteCustom" class="sub hidden">
-              <label>HEX Colors (comma-separated)</label>
-              <input id="paletteHex" type="text" placeholder="#ff00ff,#112233" title="Comma‑separated HEX colors (#rrggbb). Click swatches to remove." />
-              <div class="row">
-                <input id="addHex" type="color" value="#000000" />
-                <button id="addHexBtn" type="button">Add</button>
-              </div>
-              <div id="swatches" class="swatches" aria-label="Custom palette swatches"></div>
+
+            <!-- Tab: Image -->
+            <div id="panel-image" class="tab-panel active" data-tab-panel="image" role="tabpanel">
+                <div class="space-y-5">
+                    <div>
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="material-symbols-outlined text-amber text-sm">tune</span>
+                            <h3 class="font-mono font-bold text-[9px] text-text-muted uppercase tracking-widest">Adjustments</h3>
+                        </div>
+                        <label class="font-mono text-[10px] text-text-muted uppercase flex flex-col gap-1">Brightness <input type="range" id="brightness" min="-1" max="1" step="0.05" value="0" /></label>
+                        <label class="font-mono text-[10px] text-text-muted uppercase flex flex-col gap-1 mt-3">Contrast <input type="range" id="contrast" min="-1" max="1" step="0.05" value="0" /></label>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="material-symbols-outlined text-cyan text-sm">palette</span>
+                            <h3 class="font-mono font-bold text-[9px] text-text-muted uppercase tracking-widest">Palette</h3>
+                        </div>
+                        <select id="paletteMode" class="mb-2">
+                            <option value="auto">Auto Generate</option>
+                            <option value="predefined">Predefined</option>
+                            <option value="custom">Custom HEX</option>
+                        </select>
+                        <div id="paletteAuto" class="mt-2">
+                            <label class="font-mono text-[10px] text-text-muted uppercase">Colors <input id="paletteValue" type="number" min="1" max="256" value="8" /></label>
+                        </div>
+                        <div id="palettePre" class="mt-2 hidden">
+                            <select id="palettePreset">
+                                <option>MonoBW</option><option>Pico8</option><option>GameBoyOriginal</option><option>MicrosoftWindows16</option>
+                            </select>
+                        </div>
+                        <div id="paletteCustom" class="mt-2 hidden">
+                            <input id="paletteHex" type="text" placeholder="#ff00ff,#112233" class="mb-2" />
+                            <div class="flex items-center gap-2 mb-2">
+                                <input id="addHex" type="color" value="#000000" />
+                                <button id="addHexBtn" type="button" class="bg-surface-card px-2 py-1 text-[10px] font-mono border border-border hover:border-phosphor hover:text-phosphor transition-colors">Add</button>
+                            </div>
+                            <div id="swatches" class="flex flex-wrap gap-1"></div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="material-symbols-outlined text-magenta text-sm">gradient</span>
+                            <h3 class="font-mono font-bold text-[9px] text-text-muted uppercase tracking-widest">Dithering</h3>
+                        </div>
+                        <select id="dither" class="mb-2">
+                            <option value="none">None</option>
+                            <option value="naive">Naive</option>
+                            <option value="bayer">Bayer</option>
+                            <option value="floyd">Floyd-Steinberg</option>
+                            <option value="atkinson">Atkinson</option>
+                            <option value="riemersma">Riemersma</option>
+                        </select>
+                        <label class="font-mono text-[10px] text-text-muted uppercase flex flex-col gap-1">Strength <input type="range" id="ditherStrength" min="0" max="1" step="0.05" value="0.13" /></label>
+                    </div>
+                </div>
             </div>
-          </div>
-          <div class="section">
-            <h2>Dithering</h2>
-            <label title="Ordered (Bayer) vs error diffusion (Floyd/Atkinson).">
-              Method
-              <select id="dither">
-                <option value="none">None</option>
-                <option value="naive">Naive</option>
-                <option value="bayer">Bayer</option>
-                <option value="floyd">Floyd-Steinberg</option>
-                <option value="atkinson">Atkinson</option>
-                <option value="riemersma">Riemersma</option>
-              </select>
-            </label>
-            <label title="0–1. Lower = softer pattern; higher = stronger.">Strength <input type="range" id="ditherStrength" min="0" max="1" step="0.05" value="0.13" /></label>
-          </div>
+
+            <!-- Tab: Advanced -->
+            <div id="panel-advanced" class="tab-panel space-y-5" data-tab-panel="advanced" role="tabpanel">
+                <div>
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="material-symbols-outlined text-phosphor text-sm">blur_on</span>
+                        <h3 class="font-mono font-bold text-[9px] text-text-muted uppercase tracking-widest">Filters</h3>
+                    </div>
+                    <label class="flex items-center gap-2 text-[10px] text-text-primary mb-2 font-mono">
+                        <input type="checkbox" id="svd" checked /> SVD Preprocessing
+                    </label>
+                    <label class="font-mono text-[10px] text-text-muted uppercase flex flex-col gap-1 mb-2">CLAHE <input type="range" id="clahe" min="0" max="1" step="0.05" value="0.4" /></label>
+                    <div class="grid grid-cols-2 gap-2 mb-2">
+                        <label class="font-mono text-[10px] text-text-muted uppercase">Sat Mul<input type="number" id="satMul" min="0" max="3" step="0.1" value="1.2" /></label>
+                        <label class="font-mono text-[10px] text-text-muted uppercase">Val Mul<input type="number" id="valMul" min="0" max="3" step="0.1" value="1.2" /></label>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 mb-2">
+                        <label class="font-mono text-[10px] text-text-muted uppercase">Upscale X<input type="number" id="upscaleX" min="1" max="10" step="1" value="1" /></label>
+                        <label class="font-mono text-[10px] text-text-muted uppercase">Upscale Y<input type="number" id="upscaleY" min="1" max="10" step="1" value="1" /></label>
+                    </div>
+                    <label class="font-mono text-[10px] text-text-muted uppercase flex flex-col gap-1">Preview Scaler <input type="range" id="previewScale" min="1" max="4" step="1" value="2" /></label>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="material-symbols-outlined text-amber text-sm">edge_high</span>
+                        <h3 class="font-mono font-bold text-[9px] text-text-muted uppercase tracking-widest">Edge Overlay</h3>
+                    </div>
+                    <label class="flex items-center gap-2 text-[10px] text-text-primary mb-2 font-mono">
+                        <input type="checkbox" id="edgeOn" /> Enable Edge
+                    </label>
+                    <label class="font-mono text-[10px] text-text-muted uppercase flex flex-col gap-1 mb-2">Intensity <input type="range" id="edgeInt" min="0" max="1" step="0.05" value="0.5" /></label>
+                    <label class="font-mono text-[10px] text-text-muted uppercase flex flex-col gap-1 mb-2">Threshold <input type="range" id="edgeTh" min="0" max="1" step="0.01" value="0.15" /></label>
+                    <label class="font-mono text-[10px] text-text-muted uppercase flex items-center justify-between">Color <input type="color" id="edgeCol" value="#000000" /></label>
+                </div>
+            </div>
+
+            <!-- Tab: Presets -->
+            <div id="panel-presets" class="tab-panel space-y-5" data-tab-panel="presets" role="tabpanel">
+                <div>
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="material-symbols-outlined text-cyan text-sm">auto_awesome</span>
+                        <h3 class="font-mono font-bold text-[9px] text-text-muted uppercase tracking-widest">Library</h3>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 mb-4">
+                        <button type="button" class="preset bg-surface-card border border-border py-2 px-3 font-mono font-semibold text-[10px] uppercase tracking-wider hover:border-phosphor hover:text-phosphor transition-all" data-preset="gameboy">Game Boy</button>
+                        <button type="button" class="preset bg-surface-card border border-border py-2 px-3 font-mono font-semibold text-[10px] uppercase tracking-wider hover:border-phosphor hover:text-phosphor transition-all" data-preset="pico8">Pico-8</button>
+                        <button type="button" class="preset bg-surface-card border border-border py-2 px-3 font-mono font-semibold text-[10px] uppercase tracking-wider hover:border-phosphor hover:text-phosphor transition-all" data-preset="newspaper">Newspaper</button>
+                        <button type="button" class="preset bg-surface-card border border-border py-2 px-3 font-mono font-semibold text-[10px] uppercase tracking-wider hover:border-phosphor hover:text-phosphor transition-all" data-preset="posterize">Posterize</button>
+                    </div>
+                    <div class="flex gap-2 mb-4">
+                        <input type="number" id="randSeed" value="42" placeholder="Seed" class="w-20" />
+                        <button type="button" id="randomize" class="flex-1 bg-phosphor/10 border border-phosphor/30 text-phosphor py-1.5 font-mono font-semibold text-[10px] uppercase tracking-wider hover:bg-phosphor/20 transition-colors">Random</button>
+                    </div>
+                    <div class="flex flex-col gap-2 pt-4 border-t border-border">
+                        <button type="button" id="savePreset" class="py-2 border border-border font-mono font-semibold text-[10px] uppercase tracking-wider hover:border-phosphor hover:text-phosphor transition-colors">Save Config</button>
+                        <button type="button" id="loadPreset" class="py-2 border border-border font-mono font-semibold text-[10px] uppercase tracking-wider hover:border-phosphor hover:text-phosphor transition-colors">Load JSON</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab: Video -->
+            <div id="panel-video" class="tab-panel space-y-5" data-tab-panel="video" role="tabpanel">
+                <div>
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="material-symbols-outlined text-magenta text-sm">movie</span>
+                        <h3 class="font-mono font-bold text-[9px] text-text-muted uppercase tracking-widest">Video Processing</h3>
+                    </div>
+                    <div class="flex gap-2 mb-3">
+                        <button type="button" id="openVideoBtn" class="flex-1 bg-surface-card border border-border py-2 font-mono font-semibold text-[10px] uppercase tracking-wider hover:border-phosphor hover:text-phosphor transition-all">Open</button>
+                        <button type="button" id="playPause" class="flex-1 bg-phosphor text-surface font-mono font-bold text-[10px] uppercase tracking-wider hover:bg-phosphor-dim transition-colors">Play</button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 mb-3">
+                        <label class="font-mono text-[10px] text-text-muted uppercase block">FPS<input type="number" id="videoFps" min="1" max="60" step="1" value="30" /></label>
+                        <label class="font-mono text-[10px] text-text-muted uppercase flex items-end">
+                            <button type="button" id="snapshotBtn" class="w-full bg-surface-card border border-border py-1.5 font-mono font-semibold text-[10px] uppercase tracking-wider hover:border-phosphor hover:text-phosphor transition-all">Snapshot</button>
+                        </label>
+                    </div>
+                    <label class="font-mono text-[10px] text-text-muted uppercase flex flex-col gap-1 mb-2">Seek <input type="range" id="videoSeek" min="0" max="100" step="0.01" value="0" /></label>
+                    <label class="font-mono text-[10px] text-text-muted uppercase flex flex-col gap-1">Preview Scale <input type="range" id="videoPreviewScale" min="1" max="4" step="1" value="1" /></label>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="material-symbols-outlined text-amber text-sm">settings</span>
+                        <h3 class="font-mono font-bold text-[9px] text-text-muted uppercase tracking-widest">Sequence</h3>
+                    </div>
+                    <label class="flex items-center gap-2 text-[10px] text-text-primary mb-2 font-mono">
+                        <input type="checkbox" id="refitPalette" /> Refit per keyframe
+                    </label>
+                    <div class="grid grid-cols-2 gap-2 mb-2">
+                        <label class="font-mono text-[10px] text-text-muted uppercase block">Key Int<input type="number" id="keyInterval" min="0" step="1" value="0" /></label>
+                        <label class="font-mono text-[10px] text-text-muted uppercase block">Scene Sens<input type="number" id="sceneSens" min="0" max="1" step="0.05" value="0.3" /></label>
+                    </div>
+                    <label class="font-mono text-[10px] text-text-muted uppercase block mb-1">Pad Y (Crop)</label>
+                    <div class="flex items-center gap-2 mb-2">
+                        <input type="number" id="padTop" min="0" step="1" value="0" placeholder="Top" />
+                        <input type="number" id="padBottom" min="0" step="1" value="0" placeholder="Bottom" />
+                    </div>
+                    <button type="button" id="autoCrop" class="w-full bg-surface-card border border-border py-1.5 font-mono font-bold text-[10px] uppercase tracking-widest hover:border-phosphor hover:text-phosphor transition-all">Auto Crop</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Main Stage -->
+    <main class="flex-1 relative bg-surface pixel-grid overflow-hidden flex flex-col items-center justify-center p-6 stage flicker">
+        
+        <div class="compare-container relative flex justify-center items-center">
+            <canvas id="origCanvas" style="display:none;" class="absolute z-10 pointer-events-none opacity-50 w-full h-full"></canvas>
+            <canvas id="canvas" class="relative z-0 max-w-full max-h-full"></canvas>
+            
+            <div id="compareDivider" class="compare-divider hidden absolute top-0 w-[2px] h-full bg-phosphor z-20 pointer-events-none" style="box-shadow: 0 0 15px #00ff88, 0 0 30px #00ff88;"></div>
+            
+            <video id="video" hidden playsinline></video>
+            <video id="webcam" hidden autoplay playsinline></video>
+
+            <div id="loupe" class="loupe hidden absolute z-30 w-[120px] h-[120px] border-2 border-amber rounded-full overflow-hidden bg-surface pointer-events-none" style="box-shadow: 0 0 20px rgba(255, 176, 0, 0.4);">
+                <canvas id="loupeCanvas" class="loupe-canvas w-full h-full object-cover" width="120" height="120"></canvas>
+                <div id="loupeInfo" class="absolute bottom-1 left-1/2 -translate-x-1/2 bg-surface/90 px-2 py-0.5 font-mono text-[8px] text-amber whitespace-nowrap rounded"></div>
+            </div>
         </div>
 
-        <!-- Tab-specific panels -->
-        <div id="panel-image" class="tab-panel active" data-tab-panel="image" role="tabpanel" aria-labelledby="tab-image">
-          <!-- Image-specific controls can go here if needed -->
+        <!-- Bottom Controls -->
+        <div class="absolute bottom-8 flex gap-3 z-40 relative-controls">
+            <!-- Compare Controls -->
+            <div class="bg-surface-elevated/95 backdrop-blur-md flex items-center p-2 border border-border">
+                <label class="flex items-center gap-2 text-text-muted font-mono text-[10px] uppercase tracking-wider px-3 cursor-pointer">
+                    <input type="checkbox" id="compareToggle" class="accent-phosphor" />
+                    <span>Split</span>
+                </label>
+                <input type="range" id="compareSplit" min="0" max="100" value="50" class="w-28 mx-2" />
+                <label class="flex items-center gap-2 text-text-muted font-mono text-[10px] uppercase tracking-wider px-3 border-l border-border pl-3 cursor-pointer">
+                    <input type="checkbox" id="loupeToggle" class="accent-amber" />
+                    <span>Loupe</span>
+                </label>
+            </div>
+
+            <!-- Zoom Controls -->
+            <div class="bg-surface-elevated/95 backdrop-blur-md flex items-center p-1 border border-border">
+                <button id="zoomOut" class="w-8 h-8 flex items-center justify-center hover:bg-phosphor/10 text-text-muted hover:text-phosphor transition-colors">
+                    <span class="material-symbols-outlined text-lg">remove</span>
+                </button>
+                <div id="zoomReadout" class="font-mono font-bold text-phosphor text-[11px] w-14 text-center select-none">100%</div>
+                <button id="zoomIn" class="w-8 h-8 flex items-center justify-center hover:bg-phosphor/10 text-text-muted hover:text-phosphor transition-colors">
+                    <span class="material-symbols-outlined text-lg">add</span>
+                </button>
+                <div class="w-px h-5 bg-border mx-1"></div>
+                <button id="zoomReset" class="px-3 py-1 font-mono font-bold text-[9px] uppercase tracking-wider text-text-muted hover:text-phosphor transition-colors">Reset</button>
+            </div>
         </div>
 
-        <div id="panel-presets" class="tab-panel" data-tab-panel="presets" role="tabpanel" aria-labelledby="tab-presets">
-          <div class="section">
-            <h2>Presets</h2>
-            <div class="row">
-              <button type="button" class="preset" data-preset="gameboy">Game Boy</button>
-              <button type="button" class="preset" data-preset="pico8">Pico-8</button>
-              <button type="button" class="preset" data-preset="newspaper">Newspaper Dither</button>
-              <button type="button" class="preset" data-preset="posterize">Posterize</button>
-            </div>
-            <div class="row" style="margin-top:8px;">
-              <label>Seed <input type="number" id="randSeed" value="42" /></label>
-              <button type="button" id="randomize">Randomize</button>
-            </div>
-            <div class="row" style="margin-top:8px; gap:10px;">
-              <button type="button" id="savePreset" title="Save current settings as preset JSON">Save Current as Preset</button>
-              <button type="button" id="loadPreset" title="Load preset JSON">Load Preset</button>
-              <input type="file" id="loadPresetFile" accept="application/json" hidden />
-            </div>
-          </div>
-        </div>
-
-        <div id="panel-video" class="tab-panel" data-tab-panel="video" role="tabpanel" aria-labelledby="tab-video">
-          <div class="section">
-            <h2>Video</h2>
-            <div class="row">
-              <button type="button" id="openVideoBtn" title="Select a local video file to process.">Open Video</button>
-              <button type="button" id="playPause" title="Toggle preview playback.">Play</button>
-              <label title="Preview/record rate. 24–60 typical.">FPS <input type="number" id="videoFps" min="1" max="60" step="1" value="30" /></label>
-              <button type="button" id="snapshotBtn" title="Save current frame as PNG">Snapshot</button>
-            </div>
-            <label title="Scrub through the current video.">Seek <input type="range" id="videoSeek" min="0" max="100" step="0.01" value="0" /></label>
-            <label title="Higher = faster preview (lower res).">Preview Scale (video) <input type="range" id="videoPreviewScale" min="1" max="4" step="1" value="1" /></label>
-          </div>
-          <div class="section">
-            <h2>Sequence</h2>
-            <label title="Re-learn palette on scene changes or every N frames."><input type="checkbox" id="refitPalette" /> Refit palette on keyframes</label>
-            <label title="Frames between forced refits. 0 = only scene-based refits.">Keyframe interval <input type="number" id="keyInterval" min="0" step="1" value="0" /></label>
-            <label title="0–1. 0.2–0.4 recommended for typical cuts.">Scene sensitivity <input type="number" id="sceneSens" min="0" max="1" step="0.05" value="0.3" /></label>
-            <label title="Crop letterbox bars from the top before processing.">Pad Top <input type="number" id="padTop" min="0" step="1" value="0" /></label>
-            <label title="Crop letterbox bars from the bottom before processing.">Pad Bottom <input type="number" id="padBottom" min="0" step="1" value="0" /></label>
-            <div class="row" style="margin-top:6px;">
-              <button type="button" id="autoCrop" title="Detect black letterbox bars and fill pad values">Auto‑crop letterbox</button>
-            </div>
-          </div>
-          <div class="section">
-            <h2>Export</h2>
-            <div class="row">
-              <button type="button" id="exportWebM" title="Record the processed canvas as WebM (real‑time).">Start Export</button>
-              <button type="button" id="stopExport" disabled title="Stop recording and download.">Stop</button>
-              <button type="button" id="exportFrames" title="Export a frame‑accurate PNG sequence as a TAR archive">Export Frames (TAR)</button>
-            </div>
-            <div class="row" style="margin-top:8px; gap:10px; align-items: center;">
-              <label title="Preferred encoder (WebCodecs). Fallback to MediaRecorder if unsupported.">
-                Codec
-                <select id="encCodec">
-                  <option value="vp9" selected>VP9</option>
-                  <option value="vp8">VP8</option>
-                </select>
-              </label>
-              <label title="Output container for WebCodecs exports.">
-                Container
-                <select id="encContainer">
-                  <option value="webm" selected>WebM (recommended)</option>
-                  <option value="ivf">IVF (raw)</option>
-                </select>
-              </label>
-              <label title="Quality preset for export. Custom lets you set bitrate.">
-                Quality
-                <select id="encQuality">
-                  <option value="low">Low</option>
-                  <option value="medium" selected>Medium</option>
-                  <option value="high">High</option>
-                  <option value="custom">Custom</option>
-                </select>
-              </label>
-              <label title="Target video bitrate (kilobits per second)." id="encBitrateWrap">
-                Bitrate (kbps)
-                <input type="number" id="encBitrate" min="100" step="100" value="4000" />
-              </label>
-            </div>
-            <small>Experimental: records the processed canvas via MediaRecorder.</small>
-          </div>
-        </div>
-        <div id="panel-advanced" class="tab-panel" data-tab-panel="advanced" role="tabpanel" aria-labelledby="tab-advanced">
-          <div class="section">
-            <h2>Filters</h2>
-            <label title="Noise reduction step. Disabled in WASM; enabled in CLI."><input type="checkbox" id="svd" checked /> SVD Preprocessing</label>
-            <label title="Contrast boost 0–1. 0.2–0.5 subtle.">CLAHE Strength <input type="range" id="clahe" min="0" max="1" step="0.05" value="0.4" /></label>
-            <label title="0.7–1.5 typical. Higher = more color.">Saturation × <input type="number" id="satMul" min="0" max="3" step="0.1" value="1.2" /></label>
-            <label title="0.8–1.4 typical. Higher = brighter.">Value × <input type="number" id="valMul" min="0" max="3" step="0.1" value="1.2" /></label>
-            <label title="Higher = faster preview (lower res). Export/transform is full detail.">Preview Scale (1=full, higher=faster) <input type="range" id="previewScale" min="1" max="4" step="1" value="2" /></label>
-          </div>
-          <div class="section">
-            <h2>Edge Overlay</h2>
-            <label title="Draw outlines on strong edges (thresholded)."><input type="checkbox" id="edgeOn" /> Enable</label>
-            <label title="Blend strength 0–1. Higher = stronger outlines.">Intensity <input type="range" id="edgeInt" min="0" max="1" step="0.05" value="0.5" /></label>
-            <label title="Edge detection threshold 0–1. Higher = fewer edges.">Threshold <input type="range" id="edgeTh" min="0" max="1" step="0.01" value="0.15" /></label>
-            <label title="Edge color. Adaptive tone mapping improves visibility on light/dark areas.">Color <input type="color" id="edgeCol" value="#000000" /></label>
-          </div>
-        </div>
-      </aside>
-      <section class="stage">
-        <div class="compare-container">
-          <canvas id="origCanvas" width="640" height="360" style="display:none;"></canvas>
-          <canvas id="canvas" width="640" height="360"></canvas>
-          <div id="compareDivider" class="compare-divider" style="display:none;"></div>
-          <div class="compare-controls">
-            <label><input type="checkbox" id="compareToggle" /> Compare</label>
-            <input type="range" id="compareSplit" min="0" max="100" value="50" />
-            <label><input type="checkbox" id="loupeToggle" /> Loupe</label>
-          </div>
-          <div id="loupe" class="loupe">
-            <canvas id="loupeCanvas" class="loupe-canvas" width="120" height="120"></canvas>
-            <div id="loupeInfo" class="loupe-info">RGB: -, HEX: -</div>
-          </div>
-        </div>
-        <video id="video" hidden playsinline></video>
-        <video id="webcam" hidden autoplay playsinline></video>
-        <div class="zoom-controls" aria-label="Zoom controls">
-          <button id="zoomOut" title="Zoom out (Ctrl + wheel)">−</button>
-          <div class="zoom-readout" id="zoomReadout">100%</div>
-          <button id="zoomIn" title="Zoom in (Ctrl + wheel)">+</button>
-          <button id="zoomReset" title="Reset zoom (double‑click canvas)">Reset</button>
-        </div>
-      </section>
     </main>
+</div>
 
-    <!-- Export HUD -->
-    <div id="exportHud" class="export-hud" aria-live="polite">
-      <span class="dot" title="Recording..." aria-hidden="true"></span>
-      <span class="stat">Time: <span id="exportTime">00:00</span></span>
-      <span class="stat">Frames: <span id="exportFrames">0</span></span>
-      <span class="stat">FPS: <span id="exportFps">0</span></span>
+<!-- Export HUD -->
+<div id="exportHud" class="fixed left-5 bottom-5 bg-surface-elevated border border-phosphor/30 p-3 hidden z-50 font-mono text-[11px] text-text-primary pointer-events-none" style="box-shadow: 0 0 20px rgba(0, 255, 136, 0.2);">
+    <div class="flex items-center gap-4">
+        <div class="w-2 h-2 rounded-full bg-magenta" style="box-shadow: 0 0 8px #ff006e; animation: pulse-glow 1s infinite;"></div>
+        <span class="font-bold text-phosphor uppercase tracking-wider">Encoding...</span>
+        <span class="text-text-muted">Time: <span id="exportTime" class="text-phosphor">00:00</span></span>
+        <span class="text-text-muted">Frames: <span id="exportFramesDisplay" class="text-phosphor">0</span></span>
+        <span class="text-text-muted">FPS: <span id="exportFps" class="text-phosphor">0</span></span>
     </div>
+</div>
 
-    <!-- Debug Console -->
-    <div id="debug-console" class="debug-console minimized">
-      <div class="debug-resize-handle" id="debug-resize"></div>
-      <div class="debug-header" id="debug-header">
-        <span>Debug Console</span>
-        <button id="debug-toggle" class="debug-btn" title="Toggle console">▲</button>
-        <button id="debug-clear" class="debug-btn" title="Clear console">✕</button>
-      </div>
-      <div id="debug-output" class="debug-output"></div>
+<!-- Debug Console -->
+<div id="debug-console" class="hidden fixed bottom-0 left-0 w-full max-w-lg h-44 bg-surface-elevated border-t border-r border-border z-[100] flex-col font-mono text-[10px]">
+    <div id="debug-resize" class="h-1 cursor-ns-resize bg-transparent hover:bg-phosphor/50 absolute top-0 w-full"></div>
+    <div id="debug-header" class="flex justify-between items-center bg-surface-card px-4 py-1.5 cursor-pointer border-b border-border">
+        <span class="font-mono font-bold uppercase tracking-widest text-[9px] text-text-muted">Console Output</span>
+        <div class="flex gap-2">
+            <button id="debug-toggle" class="text-text-muted hover:text-phosphor">▲</button>
+            <button id="debug-clear" class="text-text-muted hover:text-phosphor">✕</button>
+        </div>
     </div>
+    <div id="debug-output" class="flex-1 overflow-auto p-3 text-text-muted space-y-1"></div>
+</div>
 
-    <input type="file" id="fileInput" accept="image/*" hidden />
-    <input type="file" id="videoInput" accept="video/*" hidden />
-
-    <!-- After building: ensure /pkg/pixelater_wasm.js exists -->
-    <script type="module" src="/src/main.ts"></script>
-  </body>
-  </html>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,7 +1,7 @@
-use anyhow::{Result, Context};
-use std::path::{Path, PathBuf};
-use crate::image::types::Image;
 use super::VideoMetadata;
+use crate::image::types::Image;
+use anyhow::{Context, Result};
+use std::path::{Path, PathBuf};
 
 /// Video frame reader using ffmpeg
 pub struct VideoReader {
@@ -18,15 +18,14 @@ impl VideoReader {
         let path = path.as_ref().to_path_buf();
 
         // Initialize ffmpeg
-        ffmpeg_next::init()
-            .context("Failed to initialize ffmpeg")?;
+        ffmpeg_next::init().context("Failed to initialize ffmpeg")?;
 
         // Open input
-        let context = ffmpeg_next::format::input(&path)
-            .context("Failed to open video file")?;
+        let context = ffmpeg_next::format::input(&path).context("Failed to open video file")?;
 
         // Find video stream
-        let video_stream = context.streams()
+        let video_stream = context
+            .streams()
             .best(ffmpeg_next::media::Type::Video)
             .context("No video stream found")?;
 
@@ -36,7 +35,10 @@ impl VideoReader {
         let codec_params = video_stream.parameters();
         let codec_context = ffmpeg_next::codec::context::Context::from_parameters(codec_params)
             .context("Failed to create codec context")?;
-        let video_decoder = codec_context.decoder().video().context("Failed to create video decoder")?;
+        let video_decoder = codec_context
+            .decoder()
+            .video()
+            .context("Failed to create video decoder")?;
         let width = video_decoder.width() as usize;
         let height = video_decoder.height() as usize;
 
@@ -123,7 +125,8 @@ impl<'a> Iterator for FrameIterator<'a> {
                 metadata.width as u32,
                 metadata.height as u32,
                 ffmpeg_next::software::scaling::Flags::BILINEAR,
-            ).ok()?;
+            )
+            .ok()?;
             self.scaler = Some(scaler);
         }
 

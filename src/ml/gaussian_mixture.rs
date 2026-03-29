@@ -1,6 +1,6 @@
-use ndarray::{Array1, Array2, s};
-use anyhow::Result;
 use super::clustering::KMeans;
+use anyhow::Result;
+use ndarray::{s, Array1, Array2};
 
 /// Bayesian Gaussian Mixture Model for palette generation
 /// Simplified implementation matching Python pyxelate's BGM behavior
@@ -9,11 +9,12 @@ pub struct BayesianGaussianMixture {
     n_components: usize,
     max_iter: usize,
     tol: f64,
+    #[allow(dead_code)]
     covariance_type: CovarianceType,
     weight_concentration_prior: f64,
     means: Option<Array2<f64>>,
     weights: Option<Array1<f64>>,
-    covariances: Option<Array2<f64>>, // Simplified tied covariance
+    covariances: Option<Array2<f64>>,
     converged: bool,
 }
 
@@ -61,8 +62,11 @@ impl BayesianGaussianMixture {
         }
 
         if self.n_components > n_samples {
-            return Err(anyhow::anyhow!("n_components ({}) cannot be larger than samples ({})",
-                self.n_components, n_samples));
+            return Err(anyhow::anyhow!(
+                "n_components ({}) cannot be larger than samples ({})",
+                self.n_components,
+                n_samples
+            ));
         }
 
         // Initialize using KMeans
@@ -79,7 +83,8 @@ impl BayesianGaussianMixture {
         }
 
         // Initialize weights uniformly
-        let mut weights = Array1::<f64>::from_elem(self.n_components, 1.0 / self.n_components as f64);
+        let mut weights =
+            Array1::<f64>::from_elem(self.n_components, 1.0 / self.n_components as f64);
 
         // Initialize covariance (tied - single covariance for all components)
         let mut covariance = Array2::<f64>::eye(n_features) * 0.01; // Small initial variance
@@ -97,8 +102,10 @@ impl BayesianGaussianMixture {
 
             // Update weights with Bayesian prior
             for k in 0..self.n_components {
-                weights[k] = (n_k[k] + self.weight_concentration_prior - 1.0) /
-                             (n_samples as f64 + self.n_components as f64 * self.weight_concentration_prior - self.n_components as f64);
+                weights[k] = (n_k[k] + self.weight_concentration_prior - 1.0)
+                    / (n_samples as f64
+                        + self.n_components as f64 * self.weight_concentration_prior
+                        - self.n_components as f64);
             }
 
             // Update means
@@ -118,7 +125,8 @@ impl BayesianGaussianMixture {
             covariance = self.update_tied_covariance(data, &means, &responsibilities, &n_k)?;
 
             // Compute log likelihood
-            let log_likelihood = self.compute_log_likelihood(data, &means, &weights, &covariance)?;
+            let log_likelihood =
+                self.compute_log_likelihood(data, &means, &weights, &covariance)?;
 
             // Check convergence
             if (log_likelihood - prev_log_likelihood).abs() < self.tol {
@@ -137,8 +145,13 @@ impl BayesianGaussianMixture {
     }
 
     /// E-step: Compute responsibilities
-    fn e_step(&self, data: &Array2<f64>, means: &Array2<f64>, weights: &Array1<f64>,
-              covariance: &Array2<f64>) -> Result<Array2<f64>> {
+    fn e_step(
+        &self,
+        data: &Array2<f64>,
+        means: &Array2<f64>,
+        weights: &Array1<f64>,
+        covariance: &Array2<f64>,
+    ) -> Result<Array2<f64>> {
         let (n_samples, _) = data.dim();
         let mut responsibilities = Array2::<f64>::zeros((n_samples, self.n_components));
 
@@ -169,8 +182,12 @@ impl BayesianGaussianMixture {
     }
 
     /// Gaussian PDF (simplified for tied covariance)
-    fn gaussian_pdf(&self, x: &ndarray::ArrayView1<f64>, mean: &ndarray::ArrayView1<f64>,
-                    covariance: &Array2<f64>) -> Result<f64> {
+    fn gaussian_pdf(
+        &self,
+        x: &ndarray::ArrayView1<f64>,
+        mean: &ndarray::ArrayView1<f64>,
+        covariance: &Array2<f64>,
+    ) -> Result<f64> {
         // Simplified: use Euclidean distance with covariance scaling
         let mut dist_sq = 0.0;
         for i in 0..x.len() {
@@ -184,8 +201,13 @@ impl BayesianGaussianMixture {
     }
 
     /// Update tied covariance matrix
-    fn update_tied_covariance(&self, data: &Array2<f64>, means: &Array2<f64>,
-                              responsibilities: &Array2<f64>, n_k: &Array1<f64>) -> Result<Array2<f64>> {
+    fn update_tied_covariance(
+        &self,
+        data: &Array2<f64>,
+        means: &Array2<f64>,
+        responsibilities: &Array2<f64>,
+        n_k: &Array1<f64>,
+    ) -> Result<Array2<f64>> {
         let (n_samples, n_features) = data.dim();
         let mut covariance = Array2::<f64>::zeros((n_features, n_features));
 
@@ -222,8 +244,13 @@ impl BayesianGaussianMixture {
     }
 
     /// Compute log likelihood
-    fn compute_log_likelihood(&self, data: &Array2<f64>, means: &Array2<f64>,
-                             weights: &Array1<f64>, covariance: &Array2<f64>) -> Result<f64> {
+    fn compute_log_likelihood(
+        &self,
+        data: &Array2<f64>,
+        means: &Array2<f64>,
+        weights: &Array1<f64>,
+        covariance: &Array2<f64>,
+    ) -> Result<f64> {
         let (n_samples, _) = data.dim();
         let mut log_likelihood = 0.0;
 
@@ -247,11 +274,17 @@ impl BayesianGaussianMixture {
 
     /// Predict cluster probabilities for each sample
     pub fn predict_proba(&self, data: &Array2<f64>) -> Result<Array2<f64>> {
-        let means = self.means.as_ref()
+        let means = self
+            .means
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("BGM not fitted yet"))?;
-        let weights = self.weights.as_ref()
+        let weights = self
+            .weights
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("BGM not fitted yet"))?;
-        let covariance = self.covariances.as_ref()
+        let covariance = self
+            .covariances
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("BGM not fitted yet"))?;
 
         self.e_step(data, means, weights, covariance)
@@ -259,7 +292,9 @@ impl BayesianGaussianMixture {
 
     /// Get the learned palette as RGB colors
     pub fn get_palette(&self) -> Result<Vec<[u8; 3]>> {
-        let means = self.means.as_ref()
+        let means = self
+            .means
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("BGM not fitted yet"))?;
 
         let mut palette = Vec::with_capacity(self.n_components);
@@ -317,8 +352,7 @@ mod tests {
             [1.0, 1.0, 1.0]
         ];
 
-        let mut bgm = BayesianGaussianMixture::new(2)
-            .with_max_iter(50);
+        let mut bgm = BayesianGaussianMixture::new(2).with_max_iter(50);
 
         bgm.fit(&data).unwrap();
 
@@ -328,18 +362,12 @@ mod tests {
 
     #[test]
     fn bgm_predict_proba() {
-        let data = array![
-            [0.1, 0.1, 0.1],
-            [0.9, 0.9, 0.9]
-        ];
+        let data = array![[0.1, 0.1, 0.1], [0.9, 0.9, 0.9]];
 
         let mut bgm = BayesianGaussianMixture::new(2);
         bgm.fit(&data).unwrap();
 
-        let test_data = array![
-            [0.05, 0.05, 0.05],
-            [0.95, 0.95, 0.95]
-        ];
+        let test_data = array![[0.05, 0.05, 0.05], [0.95, 0.95, 0.95]];
 
         let probs = bgm.predict_proba(&test_data).unwrap();
         assert_eq!(probs.dim(), (2, 2));
@@ -347,7 +375,10 @@ mod tests {
         // Each row should sum to approximately 1
         for i in 0..2 {
             let row_sum: f64 = (0..2).map(|j| probs[[i, j]]).sum();
-            assert!((row_sum - 1.0).abs() < 0.01, "Probabilities should sum to 1");
+            assert!(
+                (row_sum - 1.0).abs() < 0.01,
+                "Probabilities should sum to 1"
+            );
         }
     }
 }

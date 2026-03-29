@@ -1,7 +1,7 @@
 use clap::Parser;
 use pixelate_r::cli::CliArgs;
 use pixelate_r::image::types::Image;
-use pixelate_r::Pyx;
+use pixelate_r::PyxConfigBuilder;
 use std::process;
 
 fn main() {
@@ -17,8 +17,16 @@ fn main() {
     let is_video = is_video_file(&args.input);
 
     // Run the appropriate pipeline
+    #[cfg(feature = "video")]
     let result = if is_video || args.sequence {
         run_video_cli(args) // Use CLI-based approach (simpler, no FFI)
+    } else {
+        run_image(args)
+    };
+
+    #[cfg(not(feature = "video"))]
+    let result = if is_video || args.sequence {
+        Err(anyhow::anyhow!("Video processing requires the 'video' feature to be enabled. Recompile with --features video"))
     } else {
         run_image(args)
     };
@@ -32,7 +40,10 @@ fn main() {
 fn is_video_file(path: &std::path::Path) -> bool {
     if let Some(ext) = path.extension() {
         let ext = ext.to_string_lossy().to_lowercase();
-        matches!(ext.as_str(), "mp4" | "avi" | "mov" | "mkv" | "webm" | "flv" | "wmv" | "m4v")
+        matches!(
+            ext.as_str(),
+            "mp4" | "avi" | "mov" | "mkv" | "webm" | "flv" | "wmv" | "m4v"
+        )
     } else {
         false
     }
@@ -47,12 +58,14 @@ fn run_image(args: CliArgs) -> anyhow::Result<()> {
     let img = Image::load(&args.input)?;
 
     if !args.quiet {
-        println!("Image size: {}x{} ({} channels)", img.width, img.height, img.channels);
+        println!(
+            "Image size: {}x{} ({} channels)",
+            img.width, img.height, img.channels
+        );
     }
 
     // Parse palette
-    let palette = args.parse_palette()
-        .map_err(|e| anyhow::anyhow!("{}", e))?;
+    let palette = args.parse_palette().map_err(|e| anyhow::anyhow!("{}", e))?;
 
     if !args.quiet {
         match &palette {
@@ -69,42 +82,40 @@ fn run_image(args: CliArgs) -> anyhow::Result<()> {
     }
 
     // Parse dither mode
-    let dither = args.parse_dither()
-        .map_err(|e| anyhow::anyhow!("{}", e))?;
+    let dither = args.parse_dither().map_err(|e| anyhow::anyhow!("{}", e))?;
 
     if !args.quiet {
         println!("Dithering mode: {:?}", dither);
     }
 
-    // Build Pyx configuration
-    let mut pyx = Pyx::new()
-        .with_palette(palette)
-        .with_dither(dither);
-
-    // Set size parameters
-    if let Some(width) = args.width {
-        if let Some(height) = args.height {
-            pyx = pyx.with_size(width, height);
-        }
-    } else if let Some(factor) = args.factor {
-        pyx = pyx.with_factor(factor);
-    }
-
-    // Set upscale
-    if let Some((w, h)) = args.upscale {
-        pyx.config.upscale = (w, h);
-    }
-
-    // Set other parameters
-    pyx.config.depth = args.depth;
-    pyx.config.sobel_size = args.sobel;
-    pyx.config.alpha_threshold = args.alpha;
-    pyx.config.svd_enabled = !args.nosvd;
+    // Build Pyx configuration using builder pattern
+    let mut pyx = PyxConfigBuilder::new(palette, dither)
+        .with_size_or_factor(args.width, args.height, args.factor)
+        .with_upscale(args.upscale)
+        .with_depth(args.depth)
+        .with_sobel_size(args.sobel)
+        .with_alpha_threshold(args.alpha)
+        .with_svd_enabled(!args.nosvd)
+        .with_quiet(args.quiet)
+        .with_clahe_strength(args.clahe)
+        .with_hsv_sat_mul(args.sat)
+        .with_hsv_val_mul(args.val)
+        .with_edge_overlay(args.edge_overlay, args.edge_intensity, args.edge_threshold)
+        .with_dither_strength(args.dither_strength)
+        .with_brightness_contrast(args.brightness, args.contrast)
+        .build();
 
     if !args.quiet {
         println!("Depth: {}, Sobel size: {}", args.depth, args.sobel);
         println!("Alpha threshold: {}", args.alpha);
-        println!("SVD: {}", if pyx.config.svd_enabled { "enabled" } else { "disabled" });
+        println!(
+            "SVD: {}",
+            if pyx.config.svd_enabled {
+                "enabled"
+            } else {
+                "disabled"
+            }
+        );
     }
 
     // Process image
@@ -132,6 +143,7 @@ fn run_image(args: CliArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "video")]
 fn run_video_cli(args: CliArgs) -> anyhow::Result<()> {
     use pixelate_r::video::VideoProcessor;
 
@@ -140,41 +152,26 @@ fn run_video_cli(args: CliArgs) -> anyhow::Result<()> {
     }
 
     // Parse palette
-    let palette = args.parse_palette()
-        .map_err(|e| anyhow::anyhow!("{}", e))?;
+    let palette = args.parse_palette().map_err(|e| anyhow::anyhow!("{}", e))?;
 
     // Parse dither mode
-    let dither = args.parse_dither()
-        .map_err(|e| anyhow::anyhow!("{}", e))?;
+    let dither = args.parse_dither().map_err(|e| anyhow::anyhow!("{}", e))?;
 
-    // Build Pyx configuration
-    let mut pyx = Pyx::new()
-        .with_palette(palette)
-        .with_dither(dither);
-
-    // Set size parameters
-    if let Some(width) = args.width {
-        if let Some(height) = args.height {
-            pyx = pyx.with_size(width, height);
-        }
-    } else if let Some(factor) = args.factor {
-        pyx = pyx.with_factor(factor);
-    }
-
-    pyx.config.depth = args.depth;
-    pyx.config.sobel_size = args.sobel;
-    pyx.config.alpha_threshold = args.alpha;
-    pyx.config.svd_enabled = args.svd;
-    pyx.config.quiet = args.quiet;
-    pyx.config.clahe_strength = args.clahe;
-    pyx.config.hsv_sat_mul = args.sat;
-    pyx.config.hsv_val_mul = args.val;
-    pyx.config.edge_overlay = args.edge_overlay;
-    pyx.config.edge_intensity = args.edge_intensity;
-    pyx.config.edge_threshold = args.edge_threshold;
-    pyx.config.dither_strength = args.dither_strength;
-    pyx.config.brightness = args.brightness;
-    pyx.config.contrast = args.contrast;
+    // Build Pyx configuration using builder pattern
+    let pyx = PyxConfigBuilder::new(palette, dither)
+        .with_size_or_factor(args.width, args.height, args.factor)
+        .with_depth(args.depth)
+        .with_sobel_size(args.sobel)
+        .with_alpha_threshold(args.alpha)
+        .with_svd_enabled(!args.nosvd)
+        .with_quiet(args.quiet)
+        .with_clahe_strength(args.clahe)
+        .with_hsv_sat_mul(args.sat)
+        .with_hsv_val_mul(args.val)
+        .with_edge_overlay(args.edge_overlay, args.edge_intensity, args.edge_threshold)
+        .with_dither_strength(args.dither_strength)
+        .with_brightness_contrast(args.brightness, args.contrast)
+        .build();
 
     // Create video processor
     let mut processor = VideoProcessor::new()?;
@@ -205,7 +202,7 @@ fn run_video_cli(args: CliArgs) -> anyhow::Result<()> {
 
 #[cfg(feature = "video")]
 fn run_video(args: CliArgs) -> anyhow::Result<()> {
-    use pixelate_r::video::{SequenceProcessor, SequenceConfig, VideoCodec};
+    use pixelate_r::video::{SequenceConfig, SequenceProcessor, VideoCodec};
 
     if !args.quiet {
         println!("Video mode: {}", args.input.display());
@@ -229,8 +226,7 @@ fn run_video(args: CliArgs) -> anyhow::Result<()> {
     };
 
     // Parse palette
-    let palette = args.parse_palette()
-        .map_err(|e| anyhow::anyhow!("{}", e))?;
+    let palette = args.parse_palette().map_err(|e| anyhow::anyhow!("{}", e))?;
 
     if !args.quiet {
         match &palette {
@@ -247,43 +243,34 @@ fn run_video(args: CliArgs) -> anyhow::Result<()> {
     }
 
     // Parse dither mode
-    let dither = args.parse_dither()
-        .map_err(|e| anyhow::anyhow!("{}", e))?;
+    let dither = args.parse_dither().map_err(|e| anyhow::anyhow!("{}", e))?;
 
     if !args.quiet {
         println!("Dithering mode: {:?}", dither);
     }
 
-    // Build Pyx configuration
-    let mut pyx = Pyx::new()
-        .with_palette(palette)
-        .with_dither(dither);
-
-    // Set size parameters
-    if let Some(width) = args.width {
-        if let Some(height) = args.height {
-            pyx = pyx.with_size(width, height);
-        }
-    } else if let Some(factor) = args.factor {
-        pyx = pyx.with_factor(factor);
-    }
-
-    // Set upscale
-    if let Some((w, h)) = args.upscale {
-        pyx.config.upscale = (w, h);
-    }
-
-    // Set other parameters
-    pyx.config.depth = args.depth;
-    pyx.config.sobel_size = args.sobel;
-    pyx.config.alpha_threshold = args.alpha;
-    pyx.config.svd_enabled = !args.nosvd;
-    pyx.config.quiet = args.quiet;
+    // Build Pyx configuration using builder pattern
+    let mut pyx = PyxConfigBuilder::new(palette, dither)
+        .with_size_or_factor(args.width, args.height, args.factor)
+        .with_upscale(args.upscale)
+        .with_depth(args.depth)
+        .with_sobel_size(args.sobel)
+        .with_alpha_threshold(args.alpha)
+        .with_svd_enabled(!args.nosvd)
+        .with_quiet(args.quiet)
+        .build();
 
     if !args.quiet {
         println!("Depth: {}, Sobel size: {}", args.depth, args.sobel);
         println!("Alpha threshold: {}", args.alpha);
-        println!("SVD: {}", if pyx.config.svd_enabled { "enabled" } else { "disabled" });
+        println!(
+            "SVD: {}",
+            if pyx.config.svd_enabled {
+                "enabled"
+            } else {
+                "disabled"
+            }
+        );
         if config.refit_palette {
             if let Some(interval) = config.keyframe_interval {
                 println!("Palette refitting every {} frames", interval);
@@ -305,7 +292,10 @@ fn run_video(args: CliArgs) -> anyhow::Result<()> {
     let elapsed = start_time.elapsed();
 
     if !args.quiet {
-        println!("Video processing complete in {:.2}s!", elapsed.as_secs_f64());
+        println!(
+            "Video processing complete in {:.2}s!",
+            elapsed.as_secs_f64()
+        );
     }
 
     Ok(())

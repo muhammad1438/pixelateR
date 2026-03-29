@@ -1,7 +1,7 @@
-use ndarray::{Array2, Array1, s, Axis};
+use anyhow::Result;
+use ndarray::{s, Array1, Array2, Axis};
 use rand::prelude::*;
 use rayon::prelude::*;
-use anyhow::Result;
 
 #[derive(Debug, Clone)]
 pub struct KMeans {
@@ -40,7 +40,11 @@ impl KMeans {
         }
 
         if self.k > n_samples {
-            return Err(anyhow::anyhow!("k ({}) cannot be larger than number of samples ({})", self.k, n_samples));
+            return Err(anyhow::anyhow!(
+                "k ({}) cannot be larger than number of samples ({})",
+                self.k,
+                n_samples
+            ));
         }
 
         // Apply SCALE_RGB pre-shift (similar to Python pyxelate)
@@ -55,7 +59,8 @@ impl KMeans {
             let old_centroids = centroids.clone();
 
             // Assign each point to nearest centroid (parallelized)
-            labels.axis_iter_mut(Axis(0))
+            labels
+                .axis_iter_mut(Axis(0))
                 .into_par_iter()
                 .zip(scaled_data.axis_iter(Axis(0)))
                 .for_each(|(mut label, point)| {
@@ -75,7 +80,8 @@ impl KMeans {
 
             // Update centroids
             for j in 0..self.k {
-                let cluster_points: Vec<usize> = labels.iter()
+                let cluster_points: Vec<usize> = labels
+                    .iter()
                     .enumerate()
                     .filter(|(_, &label)| label == j)
                     .map(|(i, _)| i)
@@ -83,7 +89,8 @@ impl KMeans {
 
                 if !cluster_points.is_empty() {
                     for feature in 0..n_features {
-                        let sum: f64 = cluster_points.iter()
+                        let sum: f64 = cluster_points
+                            .iter()
                             .map(|&i| scaled_data[[i, feature]])
                             .sum();
                         centroids[[j, feature]] = sum / cluster_points.len() as f64;
@@ -107,14 +114,17 @@ impl KMeans {
 
     /// Predict cluster labels for new data
     pub fn predict(&self, data: &Array2<f64>) -> Result<Array1<usize>> {
-        let centroids = self.centroids.as_ref()
+        let centroids = self
+            .centroids
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("KMeans not fitted yet"))?;
 
         let n_samples = data.nrows();
         let mut labels = Array1::<usize>::zeros(n_samples);
 
         // Parallelize prediction
-        labels.axis_iter_mut(Axis(0))
+        labels
+            .axis_iter_mut(Axis(0))
             .into_par_iter()
             .zip(data.axis_iter(Axis(0)))
             .for_each(|(mut label, point)| {
@@ -137,7 +147,9 @@ impl KMeans {
 
     /// Get the learned centroids as RGB palette
     pub fn get_palette(&self) -> Result<Vec<[u8; 3]>> {
-        let centroids = self.centroids.as_ref()
+        let centroids = self
+            .centroids
+            .as_ref()
             .ok_or_else(|| anyhow::anyhow!("KMeans not fitted yet"))?;
 
         let mut palette = Vec::with_capacity(self.k);
@@ -211,8 +223,13 @@ impl KMeans {
         Ok(centroids)
     }
 
-    fn euclidean_distance(&self, a: &ndarray::ArrayView1<f64>, b: &ndarray::ArrayView1<f64>) -> f64 {
-        a.iter().zip(b.iter())
+    fn euclidean_distance(
+        &self,
+        a: &ndarray::ArrayView1<f64>,
+        b: &ndarray::ArrayView1<f64>,
+    ) -> f64 {
+        a.iter()
+            .zip(b.iter())
             .map(|(&x, &y)| (x - y).powi(2))
             .sum::<f64>()
             .sqrt()
@@ -283,26 +300,25 @@ mod tests {
         let color2 = palette[1];
 
         // Should be significantly different
-        let diff = ((color1[0] as i32 - color2[0] as i32).abs() +
-                   (color1[1] as i32 - color2[1] as i32).abs() +
-                   (color1[2] as i32 - color2[2] as i32).abs()) as u32;
-        assert!(diff > 100, "Colors too similar: {:?} vs {:?}", color1, color2);
+        let diff = ((color1[0] as i32 - color2[0] as i32).abs()
+            + (color1[1] as i32 - color2[1] as i32).abs()
+            + (color1[2] as i32 - color2[2] as i32).abs()) as u32;
+        assert!(
+            diff > 100,
+            "Colors too similar: {:?} vs {:?}",
+            color1,
+            color2
+        );
     }
 
     #[test]
     fn kmeans_prediction() {
-        let data = array![
-            [0.0, 0.0, 0.0],
-            [1.0, 1.0, 1.0]
-        ];
+        let data = array![[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]];
 
         let mut kmeans = KMeans::new(2);
         kmeans.fit(&data).unwrap();
 
-        let test_data = array![
-            [0.1, 0.1, 0.1],
-            [0.9, 0.9, 0.9]
-        ];
+        let test_data = array![[0.1, 0.1, 0.1], [0.9, 0.9, 0.9]];
 
         let labels = kmeans.predict(&test_data).unwrap();
         assert_eq!(labels.len(), 2);

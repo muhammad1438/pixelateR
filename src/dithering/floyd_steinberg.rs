@@ -1,6 +1,6 @@
 use super::Ditherer;
-use ndarray::Array3;
 use anyhow::Result;
+use ndarray::Array3;
 
 /// Floyd-Steinberg error diffusion dithering
 /// Distributes quantization error to neighboring pixels
@@ -55,7 +55,12 @@ impl Default for FloydSteinbergDitherer {
 }
 
 impl Ditherer for FloydSteinbergDitherer {
-    fn apply(&self, image: &Array3<f64>, probabilities: &Array3<f64>, palette: &[[u8; 3]]) -> Result<Array3<f64>> {
+    fn apply(
+        &self,
+        image: &Array3<f64>,
+        probabilities: &Array3<f64>,
+        palette: &[[u8; 3]],
+    ) -> Result<Array3<f64>> {
         let (height, width, n_colors) = probabilities.dim();
 
         // Error accumulation buffer
@@ -86,9 +91,10 @@ impl Ditherer for FloydSteinbergDitherer {
                     ];
 
                     // Weight distance by probability
-                    let distance = ((pixel[0] - palette_color[0]).powi(2) +
-                                   (pixel[1] - palette_color[1]).powi(2) +
-                                   (pixel[2] - palette_color[2]).powi(2)).sqrt();
+                    let distance = ((pixel[0] - palette_color[0]).powi(2)
+                        + (pixel[1] - palette_color[1]).powi(2)
+                        + (pixel[2] - palette_color[2]).powi(2))
+                    .sqrt();
 
                     // Favor colors with higher probability
                     let weighted_distance = distance / (probabilities[[y, x, idx]] + 1e-10);
@@ -216,6 +222,9 @@ mod tests {
             }
         }
 
-        assert!(black_count > 0 && white_count > 0, "Middle column should have both colors");
+        assert!(
+            black_count > 0 && white_count > 0,
+            "Middle column should have both colors"
+        );
     }
 }

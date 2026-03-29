@@ -1,7 +1,7 @@
+use super::{VideoCodec, VideoExportOptions, VideoReader, VideoWriter};
+use crate::Pyx;
 use anyhow::Result;
 use std::path::Path;
-use crate::Pyx;
-use super::{VideoReader, VideoWriter, VideoCodec, VideoExportOptions};
 
 /// Configuration for sequence processing
 #[derive(Debug, Clone)]
@@ -67,8 +67,10 @@ impl SequenceProcessor {
         let metadata = reader.metadata();
 
         if !pyx.config.quiet {
-            println!("Input video: {}x{}, {:.2} fps, {} frames",
-                metadata.width, metadata.height, metadata.fps, metadata.frame_count);
+            println!(
+                "Input video: {}x{}, {:.2} fps, {} frames",
+                metadata.width, metadata.height, metadata.fps, metadata.frame_count
+            );
         }
 
         // Detect crop if requested using the first frame
@@ -78,7 +80,8 @@ impl SequenceProcessor {
         if let Some(frame) = first_frame.as_ref() {
             if self.config.auto_crop {
                 let (t, b) = detect_letterbox(frame);
-                crop_top = t; crop_bottom = b;
+                crop_top = t;
+                crop_bottom = b;
             }
         }
 
@@ -87,7 +90,9 @@ impl SequenceProcessor {
         let (out_width, out_height) = self.calculate_output_size(pyx, metadata.width, cropped_h);
 
         // Create output video writer
-        let export_opts = VideoExportOptions { bitrate_bps: self.config.bitrate_bps };
+        let export_opts = VideoExportOptions {
+            bitrate_bps: self.config.bitrate_bps,
+        };
         let mut writer = VideoWriter::create(
             &output,
             metadata.fps,
@@ -98,17 +103,22 @@ impl SequenceProcessor {
         )?;
 
         if !pyx.config.quiet {
-            println!("Output video: {}x{}, {:.2} fps",
-                out_width, out_height, metadata.fps);
+            println!(
+                "Output video: {}x{}, {:.2} fps",
+                out_width, out_height, metadata.fps
+            );
             println!("Processing frames...");
         }
 
         // Create keyframe detector if needed
-        let mut keyframe_detector = if self.config.refit_palette && self.config.sensitivity.is_some() {
-            Some(super::KeyframeDetector::new(self.config.sensitivity.unwrap()))
-        } else {
-            None
-        };
+        let mut keyframe_detector =
+            if self.config.refit_palette && self.config.sensitivity.is_some() {
+                Some(super::KeyframeDetector::new(
+                    self.config.sensitivity.unwrap(),
+                ))
+            } else {
+                None
+            };
 
         // Process frames
         // Prepare iterator: if we consumed first frame, start with it then continue frames()
@@ -117,17 +127,23 @@ impl SequenceProcessor {
         // Note: if we peeked first_frame above, reuse it first
         let mut pending_first = first_frame;
         loop {
-            let frame = if let Some(f) = pending_first.take() { f } else if let Some(fr) = iter.next() { fr? } else { break };
+            let frame = if let Some(f) = pending_first.take() {
+                f
+            } else if let Some(fr) = iter.next() {
+                fr?
+            } else {
+                break;
+            };
 
             // Apply cropping (top/bottom)
-            let frame = if crop_top > 0 || crop_bottom > 0 { crop_image(&frame, crop_top, crop_bottom) } else { frame };
+            let frame = if crop_top > 0 || crop_bottom > 0 {
+                crop_image(&frame, crop_top, crop_bottom)
+            } else {
+                frame
+            };
 
             // Determine if this is a keyframe
-            let is_keyframe = self.is_keyframe(
-                frame_idx,
-                &frame,
-                &mut keyframe_detector,
-            );
+            let is_keyframe = self.is_keyframe(frame_idx, &frame, &mut keyframe_detector);
 
             // Fit palette on first frame or keyframes
             if frame_idx == 0 || (self.config.refit_palette && is_keyframe) {
@@ -146,7 +162,10 @@ impl SequenceProcessor {
 
             if !pyx.config.quiet && frame_idx % 30 == 0 {
                 let percent = (frame_idx as f64 / metadata.frame_count as f64 * 100.0) as usize;
-                println!("  Frame {}/{} ({}%)", frame_idx, metadata.frame_count, percent);
+                println!(
+                    "  Frame {}/{} ({}%)",
+                    frame_idx, metadata.frame_count, percent
+                );
             }
         }
 
@@ -188,7 +207,12 @@ impl SequenceProcessor {
         false
     }
 
-    fn calculate_output_size(&self, pyx: &Pyx, input_width: usize, input_height: usize) -> (usize, usize) {
+    fn calculate_output_size(
+        &self,
+        pyx: &Pyx,
+        input_width: usize,
+        input_height: usize,
+    ) -> (usize, usize) {
         // Apply size transformations from Pyx config
         let (width, height) = if let (Some(w), Some(h)) = (pyx.config.width, pyx.config.height) {
             (w, h)
@@ -204,7 +228,11 @@ impl SequenceProcessor {
     }
 }
 
-fn crop_image(img: &crate::image::types::Image, pad_top: usize, pad_bottom: usize) -> crate::image::types::Image {
+fn crop_image(
+    img: &crate::image::types::Image,
+    pad_top: usize,
+    pad_bottom: usize,
+) -> crate::image::types::Image {
     let h = img.height;
     let w = img.width;
     let c = img.channels;
@@ -234,18 +262,33 @@ fn detect_letterbox(img: &crate::image::types::Image) -> (usize, usize) {
             let r = img.data[[y, x, 0]] as f64;
             let g = img.data[[y, x, 1]] as f64;
             let b = img.data[[y, x, 2]] as f64;
-            let yv = 0.2126*r + 0.7152*g + 0.0722*b; // 0..255
-            sum += yv; sum2 += yv*yv;
+            let yv = 0.2126 * r + 0.7152 * g + 0.0722 * b; // 0..255
+            sum += yv;
+            sum2 += yv * yv;
         }
         let mean = sum / (w as f64);
-        let var = (sum2 / (w as f64)) - mean*mean;
+        let var = (sum2 / (w as f64)) - mean * mean;
         mean < 8.0 && var < 16.0
     };
     let mut top = 0usize;
-    for y in 0..(h.min(200).max((h as f64 * 0.3) as usize)) { if is_dark_row(y) { top+=1; } else { break; } }
+    for y in 0..(h.min(200).max((h as f64 * 0.3) as usize)) {
+        if is_dark_row(y) {
+            top += 1;
+        } else {
+            break;
+        }
+    }
     let mut bottom = 0usize;
-    let start = h.saturating_sub( (h as f64 * 0.3) as usize ).max(h.saturating_sub(200));
-    for y in (start..h).rev() { if is_dark_row(y) { bottom+=1; } else { break; } }
+    let start = h
+        .saturating_sub((h as f64 * 0.3) as usize)
+        .max(h.saturating_sub(200));
+    for y in (start..h).rev() {
+        if is_dark_row(y) {
+            bottom += 1;
+        } else {
+            break;
+        }
+    }
     (top, bottom)
 }
 

@@ -245,6 +245,17 @@ pub fn transform(
                 rgba_data.push(255);
             }
         }
+    } else if out.channels == 1 {
+        // Single channel (grayscale/indexed) - expand to RGBA
+        for y in 0..out.height {
+            for x in 0..out.width {
+                let v = out.data[[y, x, 0]] as u8;
+                rgba_data.push(v);
+                rgba_data.push(v);
+                rgba_data.push(v);
+                rgba_data.push(255);
+            }
+        }
     } else {
         return Err(JsValue::from_str(&format!("Unexpected channel count: {}", out.channels)));
     }
@@ -300,6 +311,19 @@ pub fn preview(
                 rgba.push(out_small.data[[y, x, 1]]);
                 rgba.push(out_small.data[[y, x, 2]]);
                 rgba.push(255); // Full alpha
+            }
+        }
+        rgba
+    } else if out_small.channels == 1 {
+        // Convert single channel (grayscale/indexed) to RGBA
+        let mut rgba = Vec::with_capacity(out_small.width * out_small.height * 4);
+        for y in 0..out_small.height {
+            for x in 0..out_small.width {
+                let v = out_small.data[[y, x, 0]] as u8;
+                rgba.push(v);
+                rgba.push(v);
+                rgba.push(v);
+                rgba.push(255);
             }
         }
         rgba

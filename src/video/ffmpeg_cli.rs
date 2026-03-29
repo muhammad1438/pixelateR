@@ -1,11 +1,11 @@
+use anyhow::{Context, Result};
+use rayon::prelude::*;
 /// Video processing using ffmpeg CLI (simpler and more maintainable than FFI bindings)
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use anyhow::{Context, Result};
 use tempfile::TempDir;
-use rayon::prelude::*;
 
-use crate::{Pyx, image::types::Image};
+use crate::{image::types::Image, Pyx};
 
 pub struct VideoProcessor {
     temp_dir: TempDir,
@@ -15,10 +15,7 @@ pub struct VideoProcessor {
 impl VideoProcessor {
     pub fn new() -> Result<Self> {
         let temp_dir = TempDir::new().context("Failed to create temp directory")?;
-        Ok(Self {
-            temp_dir,
-            fps: 10,
-        })
+        Ok(Self { temp_dir, fps: 10 })
     }
 
     pub fn with_fps(mut self, fps: u32) -> Self {
@@ -27,7 +24,12 @@ impl VideoProcessor {
     }
 
     /// Extract frames from video
-    pub fn extract_frames(&self, input_video: &Path, scale: Option<(u32, u32)>, max_frames: Option<usize>) -> Result<Vec<PathBuf>> {
+    pub fn extract_frames(
+        &self,
+        input_video: &Path,
+        scale: Option<(u32, u32)>,
+        max_frames: Option<usize>,
+    ) -> Result<Vec<PathBuf>> {
         let frames_dir = self.temp_dir.path().join("frames");
         std::fs::create_dir_all(&frames_dir)?;
 
@@ -41,15 +43,13 @@ impl VideoProcessor {
         let output_pattern = frames_dir.join("frame_%04d.png");
 
         let mut cmd = Command::new("ffmpeg");
-        cmd.arg("-i").arg(input_video)
-            .arg("-vf").arg(&vf_arg);
+        cmd.arg("-i").arg(input_video).arg("-vf").arg(&vf_arg);
 
         if let Some(max) = max_frames {
             cmd.arg("-frames:v").arg(max.to_string());
         }
 
-        cmd.arg(output_pattern)
-            .arg("-y"); // Overwrite
+        cmd.arg(output_pattern).arg("-y"); // Overwrite
 
         let output = cmd.output().context("Failed to run ffmpeg")?;
 
@@ -81,7 +81,8 @@ impl VideoProcessor {
         }
 
         // Process frames in parallel
-        let processed: Result<Vec<_>> = frames.par_iter()
+        let processed: Result<Vec<_>> = frames
+            .par_iter()
             .map(|frame_path| {
                 let img = Image::load(frame_path)?;
                 let result = pyx.transform(&img)?;
@@ -97,7 +98,13 @@ impl VideoProcessor {
     }
 
     /// Reassemble frames into video
-    pub fn reassemble_video(&self, frames: &[PathBuf], output_video: &Path, codec: &str, crf: u8) -> Result<()> {
+    pub fn reassemble_video(
+        &self,
+        frames: &[PathBuf],
+        output_video: &Path,
+        codec: &str,
+        crf: u8,
+    ) -> Result<()> {
         if frames.is_empty() {
             anyhow::bail!("No frames to reassemble");
         }
@@ -108,11 +115,16 @@ impl VideoProcessor {
         let pattern = parent.join("frame_%04d.png");
 
         let mut cmd = Command::new("ffmpeg");
-        cmd.arg("-framerate").arg(self.fps.to_string())
-            .arg("-i").arg(&pattern)
-            .arg("-c:v").arg(codec)
-            .arg("-pix_fmt").arg("yuv420p")
-            .arg("-crf").arg(crf.to_string())
+        cmd.arg("-framerate")
+            .arg(self.fps.to_string())
+            .arg("-i")
+            .arg(&pattern)
+            .arg("-c:v")
+            .arg(codec)
+            .arg("-pix_fmt")
+            .arg("yuv420p")
+            .arg("-crf")
+            .arg(crf.to_string())
             .arg(output_video)
             .arg("-y"); // Overwrite
 

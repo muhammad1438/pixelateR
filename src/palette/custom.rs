@@ -5,7 +5,9 @@ pub struct CustomPalette {
 
 impl CustomPalette {
     pub fn from_rgb(rgb_colors: &[[u8; 3]]) -> Self {
-        Self { colors: rgb_colors.to_vec() }
+        Self {
+            colors: rgb_colors.to_vec(),
+        }
     }
 
     pub fn from_hex(hex_colors: &[&str]) -> anyhow::Result<Self> {
@@ -21,4 +23,3 @@ impl CustomPalette {
         Ok(Self { colors })
     }
 }
-

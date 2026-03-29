@@ -1,5 +1,5 @@
-use ndarray::{Array3, s};
-use super::color_space::{rgb_to_hsv, hsv_to_rgb};
+use super::color_space::{hsv_to_rgb, rgb_to_hsv};
+use ndarray::Array3;
 
 // Step 3 stubs – implement exact parity later
 
@@ -7,39 +7,56 @@ pub fn sobel_filter(image: &Array3<f64>) -> Array3<f64> {
     // Compute grayscale luminance then Sobel magnitude; output 3-channel map (same HWC)
     let (h, w, c) = image.dim();
     let mut gray = Array3::<f64>::zeros((h, w, 1));
-    for y in 0..h { for x in 0..w {
-        let r = image[[y, x, 0]];
-        let g = image[[y, x, 1]];
-        let b = image[[y, x, 2]];
-        gray[[y, x, 0]] = 0.2126*r + 0.7152*g + 0.0722*b;
-    }}
+    for y in 0..h {
+        for x in 0..w {
+            let r = image[[y, x, 0]];
+            let g = image[[y, x, 1]];
+            let b = image[[y, x, 2]];
+            gray[[y, x, 0]] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        }
+    }
 
     let kx = [[-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0]];
     let ky = [[-1.0, -2.0, -1.0], [0.0, 0.0, 0.0], [1.0, 2.0, 1.0]];
 
     let mut mag = Array3::<f64>::zeros((h, w, 1));
-    for y in 0..h { for x in 0..w {
-        let mut gx = 0.0; let mut gy = 0.0;
-        for j in 0..3 { for i in 0..3 {
-            let ny = (y as isize + j as isize - 1).clamp(0, (h-1) as isize) as usize;
-            let nx = (x as isize + i as isize - 1).clamp(0, (w-1) as isize) as usize;
-            let v = gray[[ny, nx, 0]];
-            gx += v * kx[j][i];
-            gy += v * ky[j][i];
-        }}
-        let m = (gx*gx + gy*gy).sqrt();
-        mag[[y, x, 0]] = m;
-    }}
+    for y in 0..h {
+        for x in 0..w {
+            let mut gx = 0.0;
+            let mut gy = 0.0;
+            for j in 0..3 {
+                for i in 0..3 {
+                    let ny = (y as isize + j as isize - 1).clamp(0, (h - 1) as isize) as usize;
+                    let nx = (x as isize + i as isize - 1).clamp(0, (w - 1) as isize) as usize;
+                    let v = gray[[ny, nx, 0]];
+                    gx += v * kx[j][i];
+                    gy += v * ky[j][i];
+                }
+            }
+            let m = (gx * gx + gy * gy).sqrt();
+            mag[[y, x, 0]] = m;
+        }
+    }
 
     // Normalize magnitude to [0,1]
     let mut maxv = 1e-12;
-    for v in mag.iter() { if *v > maxv { maxv = *v; } }
+    for v in mag.iter() {
+        if *v > maxv {
+            maxv = *v;
+        }
+    }
     let mut out = Array3::<f64>::zeros((h, w, c));
-    for y in 0..h { for x in 0..w {
-        let m = (mag[[y, x, 0]] / maxv).clamp(0.0, 1.0);
-        for ch in 0..c.min(3) { out[[y, x, ch]] = m; }
-        if c > 3 { out[[y, x, 3]] = image[[y, x, 3]]; }
-    }}
+    for y in 0..h {
+        for x in 0..w {
+            let m = (mag[[y, x, 0]] / maxv).clamp(0.0, 1.0);
+            for ch in 0..c.min(3) {
+                out[[y, x, ch]] = m;
+            }
+            if c > 3 {
+                out[[y, x, 3]] = image[[y, x, 3]];
+            }
+        }
+    }
     out
 }
 
@@ -89,11 +106,15 @@ pub fn adaptive_histogram_equalization(image: &Array3<f64>, strength: f64) -> Ar
     let k = (strength.clamp(0.0, 1.0)) * 0.7;
     let (h, w, c) = image.dim();
     let mut out = image.clone();
-    for y in 0..h { for x in 0..w { for ch in 0..c.min(3) {
-        let v = image[[y, x, ch]];
-        // center around 0.5 and scale
-        out[[y, x, ch]] = ((v - 0.5) * (1.0 + k) + 0.5).clamp(0.0, 1.0);
-    }}}
+    for y in 0..h {
+        for x in 0..w {
+            for ch in 0..c.min(3) {
+                let v = image[[y, x, ch]];
+                // center around 0.5 and scale
+                out[[y, x, ch]] = ((v - 0.5) * (1.0 + k) + 0.5).clamp(0.0, 1.0);
+            }
+        }
+    }
     out
 }
 
@@ -104,7 +125,11 @@ pub fn truncated_svd(image: &Array3<f64>, _n_components: usize) -> Array3<f64> {
 
 /// Dilate RGB under alpha threshold to avoid artifacts
 /// Matches Python pyxelate's alpha handling
-pub fn alpha_dilate(image: &Array3<f64>, alpha_threshold: f64, dilation_size: usize) -> Array3<f64> {
+pub fn alpha_dilate(
+    image: &Array3<f64>,
+    alpha_threshold: f64,
+    dilation_size: usize,
+) -> Array3<f64> {
     let (height, width, channels) = image.dim();
 
     if channels < 4 {
@@ -151,7 +176,7 @@ pub fn alpha_dilate(image: &Array3<f64>, alpha_threshold: f64, dilation_size: us
                 // Zero out alpha for pixels below threshold
                 dilated[[y, x, 3]] = 0.0;
             } else {
-                // Keep alpha as-is for pixels above threshold
+                // Set alpha to 1.0 (255) for pixels above threshold
                 dilated[[y, x, 3]] = 1.0;
             }
         }

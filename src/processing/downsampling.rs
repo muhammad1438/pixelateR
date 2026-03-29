@@ -1,5 +1,5 @@
-use ndarray::Array3;
 use super::filters::sobel_filter;
+use ndarray::Array3;
 
 pub struct SobelDownsampler {
     pub sobel_size: usize,
@@ -239,7 +239,7 @@ mod tests {
         let downsampler = SobelDownsampler::new(3);
         let image = Array3::<f64>::ones((4, 4, 3));
         let result = downsampler.downsample(&image, 5); // Request many iterations
-        // Should stop early since 4x4 with sobel_size=3 gives 1x1, then can't continue
+                                                        // Should stop early since 4x4 with sobel_size=3 gives 1x1, then can't continue
         assert!(result.dim().0 >= 1 && result.dim().1 >= 1);
     }
 
@@ -268,8 +268,16 @@ mod tests {
         assert_eq!(padded.dim(), (4, 4, 1));
 
         // Check that bottom-right pixel was replicated
-        assert_eq!(padded[[3, 3, 0]], 1.0, "Bottom-right corner should replicate");
-        assert_eq!(padded[[3, 2, 0]], 1.0, "Bottom edge should replicate from last row");
+        assert_eq!(
+            padded[[3, 3, 0]],
+            1.0,
+            "Bottom-right corner should replicate"
+        );
+        assert_eq!(
+            padded[[3, 2, 0]],
+            1.0,
+            "Bottom edge should replicate from last row"
+        );
     }
 
     #[test]
@@ -278,6 +286,10 @@ mod tests {
         // 4x4 is already divisible by 2
         let image = Array3::<f64>::ones((4, 4, 3));
         let padded = downsampler.pad_image(&image);
-        assert_eq!(padded.dim(), (4, 4, 3), "Should not pad when already divisible");
+        assert_eq!(
+            padded.dim(),
+            (4, 4, 3),
+            "Should not pad when already divisible"
+        );
     }
 }

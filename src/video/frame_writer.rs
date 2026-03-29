@@ -1,7 +1,7 @@
-use anyhow::{Result, Context};
-use std::path::{Path, PathBuf};
-use crate::image::types::Image;
 use super::{VideoCodec, VideoExportOptions};
+use crate::image::types::Image;
+use anyhow::{Context, Result};
+use std::path::{Path, PathBuf};
 
 /// Video frame writer using ffmpeg
 pub struct VideoWriter {
@@ -29,12 +29,11 @@ impl VideoWriter {
         let path = path.as_ref().to_path_buf();
 
         // Initialize ffmpeg
-        ffmpeg_next::init()
-            .context("Failed to initialize ffmpeg")?;
+        ffmpeg_next::init().context("Failed to initialize ffmpeg")?;
 
         // Create output context
-        let mut context = ffmpeg_next::format::output(&path)
-            .context("Failed to create output context")?;
+        let mut context =
+            ffmpeg_next::format::output(&path).context("Failed to create output context")?;
 
         // Add video stream
         let codec_id = match codec {
@@ -44,8 +43,7 @@ impl VideoWriter {
         };
 
         // Create and configure encoder
-        let codec = ffmpeg_next::encoder::find(codec_id)
-            .context("Codec not found")?;
+        let codec = ffmpeg_next::encoder::find(codec_id).context("Codec not found")?;
 
         let mut encoder = ffmpeg_next::codec::context::Context::new_with_codec(codec)
             .encoder()
@@ -59,11 +57,11 @@ impl VideoWriter {
         encoder.set_frame_rate(Some((fps as i32, 1)));
         encoder.set_bit_rate(options.bitrate_bps as i64);
 
-        let encoder = encoder.open()
-            .context("Failed to open encoder")?;
+        let encoder = encoder.open().context("Failed to open encoder")?;
 
         // Add stream to output with encoder parameters
-        let mut stream = context.add_stream_with_parameters(encoder.parameters())
+        let mut stream = context
+            .add_stream_with_parameters(encoder.parameters())
             .context("Failed to add stream")?;
 
         let stream_index = stream.index();
@@ -71,8 +69,7 @@ impl VideoWriter {
         stream.set_parameters(&encoder);
 
         // Write header
-        context.write_header()
-            .context("Failed to write header")?;
+        context.write_header().context("Failed to write header")?;
 
         Ok(Self {
             path,
@@ -90,19 +87,25 @@ impl VideoWriter {
     /// Write a frame to the video
     pub fn write_frame(&mut self, frame: &Image) -> Result<()> {
         if frame.width != self.width || frame.height != self.height {
-            anyhow::bail!("Frame dimensions ({} x {}) don't match video dimensions ({} x {})",
-                frame.width, frame.height, self.width, self.height);
+            anyhow::bail!(
+                "Frame dimensions ({} x {}) don't match video dimensions ({} x {})",
+                frame.width,
+                frame.height,
+                self.width,
+                self.height
+            );
         }
 
         if frame.channels != 3 && frame.channels != 4 {
-            anyhow::bail!("Frame must have 3 (RGB) or 4 (RGBA) channels, got {}", frame.channels);
+            anyhow::bail!(
+                "Frame must have 3 (RGB) or 4 (RGBA) channels, got {}",
+                frame.channels
+            );
         }
 
-        let encoder = self.encoder.as_mut()
-            .context("Encoder not initialized")?;
+        let encoder = self.encoder.as_mut().context("Encoder not initialized")?;
 
-        let context = self.context.as_mut()
-            .context("Context not initialized")?;
+        let context = self.context.as_mut().context("Context not initialized")?;
 
         // Convert Image to RGB24 frame
         let mut rgb_frame = ffmpeg_next::util::frame::Video::new(
@@ -141,23 +144,27 @@ impl VideoWriter {
             self.width as u32,
             self.height as u32,
             ffmpeg_next::software::scaling::Flags::BILINEAR,
-        ).context("Failed to create scaler")?;
+        )
+        .context("Failed to create scaler")?;
 
         let mut yuv_frame = ffmpeg_next::util::frame::Video::empty();
-        scaler.run(&rgb_frame, &mut yuv_frame)
+        scaler
+            .run(&rgb_frame, &mut yuv_frame)
             .context("Failed to convert RGB to YUV")?;
 
         yuv_frame.set_pts(Some(pts));
 
         // Encode frame
-        encoder.send_frame(&yuv_frame)
+        encoder
+            .send_frame(&yuv_frame)
             .context("Failed to send frame to encoder")?;
 
         // Receive encoded packets
         let mut encoded = ffmpeg_next::Packet::empty();
         while encoder.receive_packet(&mut encoded).is_ok() {
             encoded.set_stream(self.stream_index);
-            encoded.write_interleaved(context)
+            encoded
+                .write_interleaved(context)
                 .context("Failed to write packet")?;
         }
 
@@ -170,7 +177,8 @@ impl VideoWriter {
     pub fn finalize(mut self) -> Result<()> {
         if let Some(mut encoder) = self.encoder.take() {
             // Flush encoder
-            encoder.send_eof()
+            encoder
+                .send_eof()
                 .context("Failed to send EOF to encoder")?;
 
             let mut encoded = ffmpeg_next::Packet::empty();
@@ -178,14 +186,14 @@ impl VideoWriter {
 
             while encoder.receive_packet(&mut encoded).is_ok() {
                 encoded.set_stream(self.stream_index);
-                encoded.write_interleaved(context)
+                encoded
+                    .write_interleaved(context)
                     .context("Failed to write packet")?;
             }
         }
 
         if let Some(mut context) = self.context.take() {
-            context.write_trailer()
-                .context("Failed to write trailer")?;
+            context.write_trailer().context("Failed to write trailer")?;
         }
 
         Ok(())
@@ -226,11 +234,26 @@ mod tests {
 
     #[test]
     fn codec_from_str() {
-        assert!(matches!(VideoCodec::from_str("h264"), Some(VideoCodec::H264)));
-        assert!(matches!(VideoCodec::from_str("H264"), Some(VideoCodec::H264)));
-        assert!(matches!(VideoCodec::from_str("avc"), Some(VideoCodec::H264)));
-        assert!(matches!(VideoCodec::from_str("h265"), Some(VideoCodec::H265)));
-        assert!(matches!(VideoCodec::from_str("hevc"), Some(VideoCodec::H265)));
+        assert!(matches!(
+            VideoCodec::from_str("h264"),
+            Some(VideoCodec::H264)
+        ));
+        assert!(matches!(
+            VideoCodec::from_str("H264"),
+            Some(VideoCodec::H264)
+        ));
+        assert!(matches!(
+            VideoCodec::from_str("avc"),
+            Some(VideoCodec::H264)
+        ));
+        assert!(matches!(
+            VideoCodec::from_str("h265"),
+            Some(VideoCodec::H265)
+        ));
+        assert!(matches!(
+            VideoCodec::from_str("hevc"),
+            Some(VideoCodec::H265)
+        ));
         assert!(matches!(VideoCodec::from_str("vp9"), Some(VideoCodec::VP9)));
         assert!(matches!(VideoCodec::from_str("invalid"), None));
     }

@@ -10,19 +10,25 @@ pub fn load(path: &str) -> Result<Image> {
     match dyn_img {
         image::DynamicImage::ImageRgb8(rgb) => {
             let mut out = Vec::with_capacity((w * h * 3) as usize);
-            for p in rgb.pixels() { out.extend_from_slice(&p.0); }
+            for p in rgb.pixels() {
+                out.extend_from_slice(&p.0);
+            }
             Image::from_raw(out, w as usize, h as usize, 3)
         }
         image::DynamicImage::ImageRgba8(rgba) => {
             let mut out = Vec::with_capacity((w * h * 4) as usize);
-            for p in rgba.pixels() { out.extend_from_slice(&p.0); }
+            for p in rgba.pixels() {
+                out.extend_from_slice(&p.0);
+            }
             Image::from_raw(out, w as usize, h as usize, 4)
         }
         _ => {
             // Fallback to RGBA
             let rgba = dyn_img.to_rgba8();
             let mut out = Vec::with_capacity((w * h * 4) as usize);
-            for p in rgba.pixels() { out.extend_from_slice(&p.0); }
+            for p in rgba.pixels() {
+                out.extend_from_slice(&p.0);
+            }
             Image::from_raw(out, w as usize, h as usize, 4)
         }
     }
@@ -52,4 +58,3 @@ pub fn save(path: &str, img: &Image) -> Result<()> {
     }
     Ok(())
 }
-

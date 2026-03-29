@@ -1,5 +1,5 @@
-pub mod predefined;
 pub mod custom;
+pub mod predefined;
 
 #[derive(Debug, Clone)]
 pub enum Palette {
@@ -17,4 +17,3 @@ impl Palette {
         }
     }
 }
-

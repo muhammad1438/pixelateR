@@ -96,6 +96,42 @@ pub struct CliArgs {
     /// Suppress progress output
     #[arg(long, short)]
     pub quiet: bool,
+
+    /// CLAHE strength (0.0-1.0)
+    #[arg(long, default_value = "0.4")]
+    pub clahe: f64,
+
+    /// HSV saturation multiplier
+    #[arg(long, default_value = "1.2")]
+    pub sat: f64,
+
+    /// HSV value multiplier
+    #[arg(long, default_value = "1.2")]
+    pub val: f64,
+
+    /// Enable edge overlay
+    #[arg(long)]
+    pub edge_overlay: bool,
+
+    /// Edge overlay intensity
+    #[arg(long, default_value = "0.5")]
+    pub edge_intensity: f64,
+
+    /// Edge detection threshold
+    #[arg(long, default_value = "0.15")]
+    pub edge_threshold: f64,
+
+    /// Dithering strength
+    #[arg(long, default_value = "0.13")]
+    pub dither_strength: f64,
+
+    /// Brightness adjustment (-1.0 to 1.0)
+    #[arg(long, default_value = "0.0")]
+    pub brightness: f64,
+
+    /// Contrast adjustment (-1.0 to 1.0)
+    #[arg(long, default_value = "0.0")]
+    pub contrast: f64,
 }
 
 fn parse_upscale(s: &str) -> Result<(usize, usize), String> {
@@ -103,9 +139,11 @@ fn parse_upscale(s: &str) -> Result<(usize, usize), String> {
     if parts.len() != 2 {
         return Err(format!("upscale must be 'width,height', got: {}", s));
     }
-    let width = parts[0].parse::<usize>()
+    let width = parts[0]
+        .parse::<usize>()
         .map_err(|e| format!("invalid width: {}", e))?;
-    let height = parts[1].parse::<usize>()
+    let height = parts[1]
+        .parse::<usize>()
         .map_err(|e| format!("invalid height: {}", e))?;
     Ok((width, height))
 }
@@ -115,9 +153,11 @@ fn parse_padding(s: &str) -> Result<(usize, usize), String> {
     if parts.len() != 2 {
         return Err(format!("pad must be 'top,bottom', got: {}", s));
     }
-    let top = parts[0].parse::<usize>()
+    let top = parts[0]
+        .parse::<usize>()
         .map_err(|e| format!("invalid top padding: {}", e))?;
-    let bottom = parts[1].parse::<usize>()
+    let bottom = parts[1]
+        .parse::<usize>()
         .map_err(|e| format!("invalid bottom padding: {}", e))?;
     Ok((top, bottom))
 }
@@ -125,7 +165,7 @@ fn parse_padding(s: &str) -> Result<(usize, usize), String> {
 impl CliArgs {
     /// Parse palette string to Palette enum
     pub fn parse_palette(&self) -> Result<crate::palette::Palette, String> {
-        use crate::palette::{Palette, predefined::PredefinedPalette};
+        use crate::palette::{predefined::PredefinedPalette, Palette};
 
         // Try to parse as integer (auto-generate)
         if let Ok(n) = self.palette.parse::<usize>() {
@@ -139,8 +179,12 @@ impl CliArgs {
         match self.palette.as_str() {
             "MonoBW" | "monobw" => Ok(Palette::Predefined(PredefinedPalette::MonoBW)),
             "Pico8" | "pico8" => Ok(Palette::Predefined(PredefinedPalette::Pico8)),
-            "GameBoyOriginal" | "gameboy" => Ok(Palette::Predefined(PredefinedPalette::GameBoyOriginal)),
-            "MicrosoftWindows16" | "windows16" => Ok(Palette::Predefined(PredefinedPalette::MicrosoftWindows16)),
+            "GameBoyOriginal" | "gameboy" => {
+                Ok(Palette::Predefined(PredefinedPalette::GameBoyOriginal))
+            }
+            "MicrosoftWindows16" | "windows16" => {
+                Ok(Palette::Predefined(PredefinedPalette::MicrosoftWindows16))
+            }
             _ => Err(format!("unknown palette: {}", self.palette)),
         }
     }
@@ -196,12 +240,14 @@ impl CliArgs {
 
     /// Resolve target bitrate (bps) from bitrate or quality preset
     pub fn resolve_bitrate_bps(&self) -> u64 {
-        if let Some(kbps) = self.bitrate { return (kbps as u64) * 1000; }
+        if let Some(kbps) = self.bitrate {
+            return (kbps as u64) * 1000;
+        }
         match self.quality.to_lowercase().as_str() {
             "low" => 1_500_000,
             "high" => 8_000_000,
             "custom" => 4_000_000, // default if custom but not provided
-            _ => 4_000_000, // medium
+            _ => 4_000_000,        // medium
         }
     }
 }
@@ -231,8 +277,20 @@ mod tests {
             keyframe: None,
             sensitivity: None,
             codec: "h264".to_string(),
+            bitrate: None,
+            quality: "medium".to_string(),
+            auto_crop: false,
             fps: None,
             quiet: false,
+            clahe: 0.4,
+            sat: 1.2,
+            val: 1.2,
+            edge_overlay: false,
+            edge_intensity: 0.5,
+            edge_threshold: 0.15,
+            dither_strength: 0.13,
+            brightness: 0.0,
+            contrast: 0.0,
         };
 
         let palette = args.parse_palette().unwrap();
@@ -263,13 +321,25 @@ mod tests {
             keyframe: None,
             sensitivity: None,
             codec: "h264".to_string(),
+            bitrate: None,
+            quality: "medium".to_string(),
+            auto_crop: false,
             fps: None,
             quiet: false,
+            clahe: 0.4,
+            sat: 1.2,
+            val: 1.2,
+            edge_overlay: false,
+            edge_intensity: 0.5,
+            edge_threshold: 0.15,
+            dither_strength: 0.13,
+            brightness: 0.0,
+            contrast: 0.0,
         };
 
         let palette = args.parse_palette().unwrap();
         match palette {
-            crate::palette::Palette::Predefined(_) => {},
+            crate::palette::Palette::Predefined(_) => {}
             _ => panic!("Expected Predefined palette"),
         }
     }
@@ -298,11 +368,27 @@ mod tests {
                 keyframe: None,
                 sensitivity: None,
                 codec: "h264".to_string(),
+                bitrate: None,
+                quality: "medium".to_string(),
+                auto_crop: false,
                 fps: None,
                 quiet: false,
+                clahe: 0.4,
+                sat: 1.2,
+                val: 1.2,
+                edge_overlay: false,
+                edge_intensity: 0.5,
+                edge_threshold: 0.15,
+                dither_strength: 0.13,
+                brightness: 0.0,
+                contrast: 0.0,
             };
 
-            assert!(args.parse_dither().is_ok(), "Failed to parse dither: {}", mode);
+            assert!(
+                args.parse_dither().is_ok(),
+                "Failed to parse dither: {}",
+                mode
+            );
         }
     }
 
@@ -327,8 +413,20 @@ mod tests {
             keyframe: None,
             sensitivity: None,
             codec: "h264".to_string(),
+            bitrate: None,
+            quality: "medium".to_string(),
+            auto_crop: false,
             fps: None,
             quiet: false,
+            clahe: 0.4,
+            sat: 1.2,
+            val: 1.2,
+            edge_overlay: false,
+            edge_intensity: 0.5,
+            edge_threshold: 0.15,
+            dither_strength: 0.13,
+            brightness: 0.0,
+            contrast: 0.0,
         };
 
         assert!(args.validate().is_ok());

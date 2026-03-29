@@ -7,18 +7,18 @@ pub mod frame_reader;
 #[cfg(feature = "video")]
 pub mod frame_writer;
 #[cfg(feature = "video")]
-pub mod sequence;
-#[cfg(feature = "video")]
 pub mod keyframe;
+#[cfg(feature = "video")]
+pub mod sequence;
 
 #[cfg(feature = "video")]
 pub use frame_reader::VideoReader;
 #[cfg(feature = "video")]
 pub use frame_writer::VideoWriter;
 #[cfg(feature = "video")]
-pub use sequence::{SequenceProcessor, SequenceConfig};
-#[cfg(feature = "video")]
 pub use keyframe::KeyframeDetector;
+#[cfg(feature = "video")]
+pub use sequence::{SequenceConfig, SequenceProcessor};
 
 #[derive(Debug, Clone, Copy)]
 pub struct VideoMetadata {

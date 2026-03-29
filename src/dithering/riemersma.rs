@@ -1,6 +1,6 @@
 use super::Ditherer;
-use ndarray::Array3;
 use anyhow::Result;
+use ndarray::Array3;
 
 /// Riemersma dithering using Hilbert space-filling curve
 /// This algorithm diffuses error along a space-filling curve path
@@ -116,7 +116,12 @@ impl Default for RiemersmaDitherer {
 }
 
 impl Ditherer for RiemersmaDitherer {
-    fn apply(&self, image: &Array3<f64>, probabilities: &Array3<f64>, palette: &[[u8; 3]]) -> Result<Array3<f64>> {
+    fn apply(
+        &self,
+        image: &Array3<f64>,
+        probabilities: &Array3<f64>,
+        palette: &[[u8; 3]],
+    ) -> Result<Array3<f64>> {
         let (height, width, n_colors) = probabilities.dim();
 
         // Calculate Hilbert curve order and generate curve
@@ -155,9 +160,10 @@ impl Ditherer for RiemersmaDitherer {
                 ];
 
                 // Calculate weighted distance
-                let distance = ((pixel[0] - palette_color[0]).powi(2) +
-                               (pixel[1] - palette_color[1]).powi(2) +
-                               (pixel[2] - palette_color[2]).powi(2)).sqrt();
+                let distance = ((pixel[0] - palette_color[0]).powi(2)
+                    + (pixel[1] - palette_color[1]).powi(2)
+                    + (pixel[2] - palette_color[2]).powi(2))
+                .sqrt();
 
                 // Favor colors with higher probability
                 let weighted_distance = distance / (probabilities[[y, x, idx]] + 1e-10);

@@ -1,9 +1,14 @@
 // Worker: loads WASM and performs preview/transform off the main thread
 // After building WASM via wasm-pack, ensure /pkg/pixelater_wasm.js is available.
 
-// Helper to log to main thread
-function logToMain(level: string, ...args: any[]) {
-  (self as any).postMessage({ type: 'log', level, message: args.join(' ') });
+import { Job, ConfigObject, ResultMessage, ErrorMessage, LogMessage } from './types';
+
+/**
+ * Logs messages from worker to main thread via postMessage
+ */
+function logToMain(level: 'info' | 'warn' | 'error', ...args: unknown[]): void {
+  const message: LogMessage = { type: 'log', level, message: args.map(String).join(' ') };
+  (self as unknown as MessagePort).postMessage(message);
 }
 
 logToMain('info', '[Worker] Worker script started');
@@ -14,30 +19,23 @@ import init, { preview as wasmPreview, transform as wasmTransform } from "../pkg
 logToMain('info', '[Worker] WASM imports loaded');
 
 let ready = false;
-async function ensureWasm() {
+
+/**
+ * Ensures WASM module is initialized
+ */
+async function ensureWasm(): Promise<void> {
   if (!ready) {
     logToMain('info', '[Worker] Initializing WASM module...');
     try {
       await init();
       logToMain('info', '[Worker] ✓ WASM init() completed');
       ready = true;
-    } catch (e) {
+    } catch (e: unknown) {
       logToMain('error', '[Worker] ✗ WASM init() failed:', String(e));
       throw e;
     }
   }
 }
-
-type Job = {
-  id: number;
-  kind: "preview" | "transform";
-  width: number;
-  height: number;
-  channels: number;
-  scaleDown?: number;
-  config: string; // JSON string
-  buffer: ArrayBuffer;
-};
 
 // Track latest job to drop stale results
 let latestId = 0;
@@ -46,20 +44,32 @@ let latestId = 0;
 let lastHist: Uint32Array | null = null;
 let framesSinceRefit = 0;
 
-function readInt(value: any): number | null {
+/**
+ * Safely parses a value to integer, returns null if invalid
+ */
+function readInt(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
   return Math.floor(n);
 }
 
-function predictOutputSize(cfg: any, inputW: number, inputH: number): { width: number; height: number } {
+interface OutputSize {
+  width: number;
+  height: number;
+}
+
+/**
+ * Predicts output dimensions based on config and input size
+ */
+function predictOutputSize(cfg: unknown, inputW: number, inputH: number): OutputSize {
   let w = Math.max(1, Math.floor(inputW));
   let h = Math.max(1, Math.floor(inputH));
 
-  const cfgWidth = readInt(cfg?.width);
-  const cfgHeight = readInt(cfg?.height);
-  const cfgFactor = readInt(cfg?.factor);
+  const cfgObj = cfg as Record<string, unknown> | undefined;
+  const cfgWidth = readInt(cfgObj?.width);
+  const cfgHeight = readInt(cfgObj?.height);
+  const cfgFactor = readInt(cfgObj?.factor);
 
   if (cfgWidth !== null && cfgWidth > 0 && cfgHeight !== null && cfgHeight > 0) {
     w = cfgWidth;
@@ -69,8 +79,8 @@ function predictOutputSize(cfg: any, inputW: number, inputH: number): { width: n
     h = Math.max(1, Math.floor(h / cfgFactor));
   }
 
-  const sobel = Math.max(1, readInt(cfg?.sobel) ?? 3);
-  const depth = Math.max(0, readInt(cfg?.depth) ?? 1);
+  const sobel = Math.max(1, readInt(cfgObj?.sobel) ?? 3);
+  const depth = Math.max(0, readInt(cfgObj?.depth) ?? 1);
   for (let i = 0; i < depth; i++) {
     const nextW = Math.floor(w / sobel);
     const nextH = Math.floor(h / sobel);
@@ -79,33 +89,46 @@ function predictOutputSize(cfg: any, inputW: number, inputH: number): { width: n
     h = nextH;
   }
 
-  const upscaleX = Math.max(1, readInt(cfg?.upscale_x) ?? 1);
-  const upscaleY = Math.max(1, readInt(cfg?.upscale_y) ?? 1);
+  const upscaleX = Math.max(1, readInt(cfgObj?.upscale_x) ?? 1);
+  const upscaleY = Math.max(1, readInt(cfgObj?.upscale_y) ?? 1);
   w = Math.max(1, w * upscaleX);
   h = Math.max(1, h * upscaleY);
 
   return { width: w, height: h };
 }
 
+/**
+ * Computes histogram of luma values from RGBA data
+ */
 function computeHistLuma(rgba: Uint8Array, width: number, height: number): Uint32Array {
   const hist = new Uint32Array(256);
   const total = width * height;
   for (let i = 0; i < total; i++) {
-    const r = rgba[i*4], g = rgba[i*4+1], b = rgba[i*4+2];
-    const y = Math.min(255, Math.max(0, Math.round(0.2126*r + 0.7152*g + 0.0722*b)));
+    const r = rgba[i * 4];
+    const g = rgba[i * 4 + 1];
+    const b = rgba[i * 4 + 2];
+    // BT.709 luma coefficients
+    const y = Math.min(255, Math.max(0, Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b)));
     hist[y]++;
   }
   return hist;
 }
 
+/**
+ * Computes normalized difference between two histograms
+ */
 function histDiff(a: Uint32Array, b: Uint32Array): number {
-  let sum = 0; let tot = 0;
-  for (let i = 0; i < 256; i++) { sum += Math.abs(a[i] - b[i]); tot += a[i] + b[i]; }
+  let sum = 0;
+  let tot = 0;
+  for (let i = 0; i < 256; i++) {
+    sum += Math.abs(a[i] - b[i]);
+    tot += a[i] + b[i];
+  }
   if (tot === 0) return 0;
   return sum / tot; // 0..1-ish
 }
 
-self.onmessage = async (ev: MessageEvent<Job>) => {
+self.onmessage = async (ev: MessageEvent<Job>): Promise<void> => {
   const job = ev.data;
   latestId = Math.max(latestId, job.id);
   logToMain('info', `[Worker] ====== Job ${job.id} START ======`);
@@ -134,15 +157,15 @@ self.onmessage = async (ev: MessageEvent<Job>) => {
       throw new Error(err);
     }
 
-    let cfg: any = {};
+    let cfg: ConfigObject = {};
     try {
-      cfg = JSON.parse(job.config);
+      cfg = JSON.parse(job.config) as ConfigObject;
       logToMain("info", '[Worker] Config:', JSON.stringify(cfg));
-    } catch (e) {
+    } catch (e: unknown) {
       logToMain("error", '[Worker] ✗ Config parse failed:', e);
       throw e;
     }
-    let effectiveConfig = cfg;
+    let effectiveConfig: ConfigObject = cfg;
 
     // Sequence handling: if sensitivity or keyframe_interval set, compute histogram diff
     if (cfg && (typeof cfg.sensitivity === "number" || typeof cfg.keyframe_interval === "number")) {
@@ -223,10 +246,14 @@ self.onmessage = async (ev: MessageEvent<Job>) => {
       const outWidth = predicted.width;
       const outHeight = predicted.height;
 
-      if (out.length !== outWidth * outHeight * 4) {
+      // Validate output buffer size (allow some tolerance for rounding)
+      const expectedBytes = outWidth * outHeight * 4;
+      const sizeDiff = Math.abs(out.length - expectedBytes);
+      if (sizeDiff > out.length * 0.1) {
+        // Only warn if difference is > 10%
         logToMain(
           'warn',
-          `[Worker] Output byte count (${out.length}) does not match ${outWidth}x${outHeight}x4 – check config math`
+          `[Worker] Output byte count (${out.length}) differs from expected ${expectedBytes} – actual: ${outWidth}x${outHeight}x4`
         );
       }
 
@@ -235,16 +262,18 @@ self.onmessage = async (ev: MessageEvent<Job>) => {
       logToMain("info", '[Worker] Posting result to main thread');
 
       // Transfer buffer back to main thread
-      const outBuf = out.buffer.slice(0); // slice to own buffer
-      (self as any).postMessage({ id: job.id, width: outWidth, height: outHeight, buffer: outBuf }, [outBuf]);
+      const outBuf = out.buffer.slice(0) as ArrayBuffer; // slice to own buffer
+      const resultMessage: ResultMessage = { id: job.id, width: outWidth, height: outHeight, buffer: outBuf };
+      (self as unknown as MessagePort).postMessage(resultMessage, [outBuf]);
     } else {
       logToMain("warn", `[Worker] ====== Job ${job.id} STALE ======`);
       logToMain("warn", '[Worker] Dropping result (latest is', latestId, ')');
     }
-  } catch (e) {
+  } catch (e: unknown) {
+    const job = ev.data;
     logToMain("error", `[Worker] ====== Job ${job.id} FAILED ======`);
     const err = e as Error;
-    logToMain("error", '[Worker] Error type:', err.constructor?.name || 'Unknown');
+    logToMain("error", '[Worker] Error type:', err.constructor?.name ?? 'Unknown');
     logToMain("error", '[Worker] Error message:', String(e));
     logToMain("error", '[Worker] Full error:', e);
     logToMain("error", '[Worker] Requested:', {
@@ -253,6 +282,7 @@ self.onmessage = async (ev: MessageEvent<Job>) => {
       bufferSize: job.buffer.byteLength,
       config: job.config
     });
-    (self as any).postMessage({ id: job.id, error: String(e) });
+    const errorMessage: ErrorMessage = { id: job.id, error: String(e) };
+    (self as unknown as MessagePort).postMessage(errorMessage);
   }
 };

@@ -11,14 +11,29 @@ pub struct Image {
 impl Image {
     pub fn new(width: usize, height: usize, channels: usize) -> Self {
         let data = Array3::<u8>::zeros((height, width, channels));
-        Self { data, width, height, channels }
+        Self {
+            data,
+            width,
+            height,
+            channels,
+        }
     }
 
-    pub fn from_raw(data: Vec<u8>, width: usize, height: usize, channels: usize) -> anyhow::Result<Self> {
+    pub fn from_raw(
+        data: Vec<u8>,
+        width: usize,
+        height: usize,
+        channels: usize,
+    ) -> anyhow::Result<Self> {
         let expected = width * height * channels;
         anyhow::ensure!(data.len() == expected, "raw buffer size mismatch");
         let data = Array3::from_shape_vec((height, width, channels), data)?;
-        Ok(Self { data, width, height, channels })
+        Ok(Self {
+            data,
+            width,
+            height,
+            channels,
+        })
     }
 
     pub fn to_float(&self) -> ndarray::Array3<f64> {
@@ -31,7 +46,12 @@ impl Image {
             let v = (v * 255.0).clamp(0.0, 255.0);
             v as u8
         });
-        Self { data, width: w, height: h, channels: c }
+        Self {
+            data,
+            width: w,
+            height: h,
+            channels: c,
+        }
     }
 
     pub fn resize(&self, new_width: usize, new_height: usize) -> anyhow::Result<Self> {
@@ -45,9 +65,16 @@ impl Image {
                     buf.put_pixel(x as u32, y as u32, image::Rgb([p[0], p[1], p[2]]));
                 }
             }
-            let resized = image::imageops::resize(&buf, new_width as u32, new_height as u32, image::imageops::FilterType::Nearest);
+            let resized = image::imageops::resize(
+                &buf,
+                new_width as u32,
+                new_height as u32,
+                image::imageops::FilterType::Nearest,
+            );
             let mut out = Vec::with_capacity(new_width * new_height * 3);
-            for pix in resized.pixels() { out.extend_from_slice(&pix.0); }
+            for pix in resized.pixels() {
+                out.extend_from_slice(&pix.0);
+            }
             Self::from_raw(out, new_width, new_height, 3)
         } else {
             let mut buf = RgbaImage::new(self.width as u32, self.height as u32);
@@ -57,14 +84,23 @@ impl Image {
                     buf.put_pixel(x as u32, y as u32, image::Rgba([p[0], p[1], p[2], p[3]]));
                 }
             }
-            let resized = image::imageops::resize(&buf, new_width as u32, new_height as u32, image::imageops::FilterType::Nearest);
+            let resized = image::imageops::resize(
+                &buf,
+                new_width as u32,
+                new_height as u32,
+                image::imageops::FilterType::Nearest,
+            );
             let mut out = Vec::with_capacity(new_width * new_height * 4);
-            for pix in resized.pixels() { out.extend_from_slice(&pix.0); }
+            for pix in resized.pixels() {
+                out.extend_from_slice(&pix.0);
+            }
             Self::from_raw(out, new_width, new_height, 4)
         }
     }
 
-    pub fn has_alpha(&self) -> bool { self.channels == 4 }
+    pub fn has_alpha(&self) -> bool {
+        self.channels == 4
+    }
 
     /// Load image from file
     pub fn load(path: impl AsRef<std::path::Path>) -> anyhow::Result<Self> {
@@ -76,4 +112,3 @@ impl Image {
         super::utils::save(path.as_ref().to_str().unwrap(), self)
     }
 }
-

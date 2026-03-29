@@ -1,6 +1,6 @@
 use super::Ditherer;
-use ndarray::Array3;
 use anyhow::Result;
+use ndarray::Array3;
 
 /// Bayer (4x4) ordered dithering
 /// Uses a 4x4 Bayer matrix for threshold-based dithering
@@ -14,10 +14,10 @@ impl BayerDitherer {
         // Standard 4x4 Bayer matrix normalized to [0, 1]
         // Pattern from https://en.wikipedia.org/wiki/Ordered_dithering
         let matrix = [
-            [0.0,  8.0,  2.0, 10.0],
-            [12.0, 4.0, 14.0,  6.0],
-            [3.0, 11.0,  1.0,  9.0],
-            [15.0, 7.0, 13.0,  5.0],
+            [0.0, 8.0, 2.0, 10.0],
+            [12.0, 4.0, 14.0, 6.0],
+            [3.0, 11.0, 1.0, 9.0],
+            [15.0, 7.0, 13.0, 5.0],
         ];
 
         // Normalize to [0, 1] range
@@ -28,10 +28,16 @@ impl BayerDitherer {
             }
         }
 
-        Self { matrix: normalized, strength: 1.0 }
+        Self {
+            matrix: normalized,
+            strength: 1.0,
+        }
     }
 
-    pub fn with_strength(mut self, s: f64) -> Self { self.strength = s.clamp(0.0, 1.0); self }
+    pub fn with_strength(mut self, s: f64) -> Self {
+        self.strength = s.clamp(0.0, 1.0);
+        self
+    }
 
     /// Get the threshold value for a given pixel position
     fn get_threshold(&self, x: usize, y: usize) -> f64 {
@@ -48,7 +54,12 @@ impl Default for BayerDitherer {
 }
 
 impl Ditherer for BayerDitherer {
-    fn apply(&self, _image: &Array3<f64>, probabilities: &Array3<f64>, palette: &[[u8; 3]]) -> Result<Array3<f64>> {
+    fn apply(
+        &self,
+        _image: &Array3<f64>,
+        probabilities: &Array3<f64>,
+        palette: &[[u8; 3]],
+    ) -> Result<Array3<f64>> {
         let (height, width, n_colors) = probabilities.dim();
 
         // Output image in f64 [0,1] range
@@ -151,9 +162,10 @@ mod tests {
                 let b = result[[y, x, 2]];
 
                 assert!(
-                    (r == 0.0 && g == 0.0 && b == 0.0) ||
-                    (r == 1.0 && g == 1.0 && b == 1.0),
-                    "Pixel at ({}, {}) should be black or white", x, y
+                    (r == 0.0 && g == 0.0 && b == 0.0) || (r == 1.0 && g == 1.0 && b == 1.0),
+                    "Pixel at ({}, {}) should be black or white",
+                    x,
+                    y
                 );
             }
         }
@@ -191,7 +203,10 @@ mod tests {
             }
         }
 
-        assert!(has_different, "Bayer dithering should create a pattern, not uniform output");
+        assert!(
+            has_different,
+            "Bayer dithering should create a pattern, not uniform output"
+        );
     }
 
     #[test]
@@ -206,7 +221,7 @@ mod tests {
             for x in 0..4 {
                 let darkness = (x + y) as f64 / 6.0; // 0 to 1
                 probs[[y, x, 0]] = 1.0 - darkness; // Black probability
-                probs[[y, x, 1]] = darkness;        // White probability
+                probs[[y, x, 1]] = darkness; // White probability
             }
         }
 

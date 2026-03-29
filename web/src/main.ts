@@ -1,5 +1,5 @@
 // Main thread: sets up UI, sends jobs to a Worker for preview/transform
-import { HistoryManager } from './history.ts';
+import { HistoryManager } from './history';
 
 const fileInput = document.getElementById("fileInput") as HTMLInputElement;
 const openBtn = document.getElementById("openFile") as HTMLButtonElement;
@@ -17,14 +17,11 @@ const videoFpsEl = document.getElementById("videoFps") as HTMLInputElement;
 const exportWebMBtn = document.getElementById("exportWebM") as HTMLButtonElement;
 const stopExportBtn = document.getElementById("stopExport") as HTMLButtonElement;
 const exportFramesBtn = document.getElementById("exportFrames") as HTMLButtonElement;
-const savePresetBtn = document.getElementById("savePreset") as HTMLButtonElement;
-const loadPresetBtn = document.getElementById("loadPreset") as HTMLButtonElement;
-const loadPresetFile = document.getElementById("loadPresetFile") as HTMLInputElement;
 const autoCropBtn = document.getElementById("autoCrop") as HTMLButtonElement;
 const snapshotBtn = document.getElementById("snapshotBtn") as HTMLButtonElement;
 const exportHud = document.getElementById("exportHud") as HTMLDivElement;
 const exportTimeEl = document.getElementById("exportTime") as HTMLSpanElement;
-const exportFramesEl = document.getElementById("exportFrames") as HTMLSpanElement;
+const exportFramesEl = document.getElementById("exportFramesDisplay") as HTMLSpanElement;
 const exportFpsEl = document.getElementById("exportFps") as HTMLSpanElement;
 const zoomInBtn = document.getElementById("zoomIn") as HTMLButtonElement;
 const zoomOutBtn = document.getElementById("zoomOut") as HTMLButtonElement;
@@ -34,7 +31,6 @@ const encCodecEl = document.getElementById('encCodec') as HTMLSelectElement;
 const encQualityEl = document.getElementById('encQuality') as HTMLSelectElement;
 const encBitrateEl = document.getElementById('encBitrate') as HTMLInputElement;
 const encBitrateWrap = document.getElementById('encBitrateWrap') as HTMLLabelElement;
-const encContainerEl = document.getElementById('encContainer') as HTMLSelectElement;
 const undoBtn = document.getElementById('undo') as HTMLButtonElement;
 const redoBtn = document.getElementById('redo') as HTMLButtonElement;
 
@@ -135,7 +131,6 @@ worker.onmessage = (ev: MessageEvent<any>) => {
   updateUndoRedoButtons();
 
   // Update compare clip after drawing
-  const cSplit = document.getElementById('compareSplit') as HTMLInputElement;
   const cToggle = document.getElementById('compareToggle') as HTMLInputElement;
   const divider = document.getElementById('compareDivider') as HTMLDivElement;
   if (cToggle && divider) {
@@ -182,11 +177,12 @@ const contrastEl = document.getElementById("contrast") as HTMLInputElement;
 // Debug: Check if elements exist
 if (!brightnessEl) console.error('[Main] ✗ brightness element not found!');
 if (!contrastEl) console.error('[Main] ✗ contrast element not found!');
-const videoPreviewScaleEl = document.getElementById("videoPreviewScale") as HTMLInputElement | null;
 const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>(".tab"));
 const tabPanels = Array.from(document.querySelectorAll<HTMLElement>(".tab-panel"));
 const themeToggle = document.getElementById("themeToggle") as HTMLButtonElement;
 const previewScaleEl = document.getElementById("previewScale") as HTMLInputElement;
+const upscaleXEl = document.getElementById("upscaleX") as HTMLInputElement;
+const upscaleYEl = document.getElementById("upscaleY") as HTMLInputElement;
 const webcamEl = document.getElementById("webcam") as HTMLVideoElement;
 const startWebcamBtn = document.getElementById("startWebcam") as HTMLButtonElement;
 const captureWebcamBtn = document.getElementById("captureWebcam") as HTMLButtonElement;
@@ -297,8 +293,8 @@ function buildConfigObject(mode: string, value: string) {
     pad_bottom: Number((document.getElementById("padBottom") as HTMLInputElement)?.value) || undefined,
     brightness: Number(brightnessEl?.value || 0),
     contrast: Number(contrastEl?.value || 0),
-    upscale_x: 1,
-    upscale_y: 1,
+    upscale_x: Number((document.getElementById("upscaleX") as HTMLInputElement)?.value) || 1,
+    upscale_y: Number((document.getElementById("upscaleY") as HTMLInputElement)?.value) || 1,
     quiet: true,
   };
 }
@@ -665,7 +661,7 @@ for (const el of [palettePresetEl, paletteHexEl, addHex, document.getElementById
   el.addEventListener("input", () => requestPreview());
   el.addEventListener("change", () => requestPreview());
 }
-for (const el of [svdEl, claheEl, satMulEl, valMulEl, previewScaleEl, edgeThEl, brightnessEl, contrastEl]) {
+for (const el of [svdEl, claheEl, satMulEl, valMulEl, previewScaleEl, edgeThEl, brightnessEl, contrastEl, upscaleXEl, upscaleYEl]) {
   el.addEventListener("input", () => requestPreview());
   el.addEventListener("change", () => requestPreview());
 }
@@ -845,12 +841,18 @@ autoCropBtn?.addEventListener('click', () => {
 });
 
 // Frame-accurate export: PNG frames into a TAR archive
+// Uses chunked processing to keep UI responsive
 exportFramesBtn?.addEventListener('click', async () => {
   if (!videoLoaded) return;
   const fps = Number(videoFpsEl.value) || 30;
   const duration = videoEl.duration || 0;
   if (!duration || !isFinite(duration)) return;
   const totalFrames = Math.floor(duration * fps);
+
+  // Chunk configuration
+  const FRAMES_PER_CHUNK = 10;
+  const YIELD_DELAY_MS = 50;
+
   // Pause playback for precise stepping
   videoEl.pause(); playing = false; playPauseBtn.textContent = 'Play';
   exporting = true; framesExporting = true;
@@ -858,17 +860,37 @@ exportFramesBtn?.addEventListener('click', async () => {
   (window as any).__exportFrames = 0;
   exportHud.classList.add('active');
   if (exportHudTimer) window.clearInterval(exportHudTimer);
-  exportHudTimer = window.setInterval(() => {
-    const frames = (window as any).__exportFrames || 0;
+
+  // Progress tracking
+  let lastFrameCount = 0;
+  let estimatedTotalMs = 0;
+
+  function updateProgress(currentFrame: number) {
     const elapsedMs = performance.now() - exportStart;
     const seconds = Math.floor(elapsedMs / 1000);
     const mm = String(Math.floor(seconds / 60)).padStart(2, '0');
     const ss = String(seconds % 60).padStart(2, '0');
     exportTimeEl.textContent = `${mm}:${ss}`;
-    exportFramesEl.textContent = String(frames);
-    const fpsNow = Math.round((frames / (elapsedMs / 1000)) || 0);
+    exportFramesEl.textContent = String(currentFrame);
+    const fpsNow = Math.round((currentFrame / (elapsedMs / 1000)) || 0);
     exportFpsEl.textContent = String(fpsNow);
-  }, 250);
+
+    // Calculate ETA
+    if (currentFrame > lastFrameCount) {
+      const framesProcessed = currentFrame - lastFrameCount;
+      const msPerFrame = elapsedMs / framesProcessed;
+      const remainingFrames = totalFrames - currentFrame;
+      estimatedTotalMs = remainingFrames * msPerFrame;
+      const etaSeconds = Math.floor(estimatedTotalMs / 1000);
+      const etaMm = String(Math.floor(etaSeconds / 60)).padStart(2, '0');
+      const etaSs = String(etaSeconds % 60).padStart(2, '0');
+      exportHud.setAttribute('title', `ETA: ${etaMm}:${etaSs} (${Math.round(msPerFrame)}ms/frame)`);
+    }
+
+    lastFrameCount = currentFrame;
+  }
+
+  exportHudTimer = window.setInterval(() => updateProgress((window as any).__exportFrames || 0), 250);
 
   // Helper: build TAR archive in memory
   const tarParts: Uint8Array[] = [];
@@ -905,13 +927,21 @@ exportFramesBtn?.addEventListener('click', async () => {
     if (padLen) { tarParts.push(new Uint8Array(padLen)); tarSize += padLen; }
   }
 
-  // Iterate frames
+  // Iterate frames in chunks
   const tmp = new OffscreenCanvas(videoEl.videoWidth, videoEl.videoHeight);
   const tctx = tmp.getContext('2d')!;
   const exportFramesConfig = getConfig();
   const exportFramesConfigJson = JSON.stringify(exportFramesConfig);
   const { width: frameOutWidth, height: frameOutHeight } = predictOutputSize(exportFramesConfig, tmp.width, tmp.height);
-  for (let i=0; i<totalFrames; i++) {
+
+  for (let i = 0; i < totalFrames; i++) {
+    // Check for cancellation
+    if (cancelFrames) {
+      console.log('[Video Export] Cancelled by user at frame', i);
+      break;
+    }
+
+    // Process frame
     const t = i / fps;
     await new Promise<void>((resolve) => {
       const seekHandler = () => { videoEl.removeEventListener('seeked', seekHandler); resolve(); };
@@ -922,13 +952,20 @@ exportFramesBtn?.addEventListener('click', async () => {
     const w = tmp.width, h = tmp.height;
     const imgData = tctx.getImageData(0, 0, w, h);
     const id = ++requestId;
+
     // Send transform to worker and await a response via a temporary promise
-    const result: { pixels: Uint8Array; width: number; height: number } = await new Promise((resolve) => {
+    const result: { pixels: Uint8Array; width: number; height: number } = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        (worker as any).removeEventListener('message', handler as any);
+        reject(new Error(`Frame export timeout at frame ${i}`));
+      }, 30000); // 30 second timeout per frame
+
       const handler = (ev: MessageEvent<any>) => {
         const data = ev.data || {};
         if (data.type === 'log') return;
         if (data.id === id && data.buffer) {
           (worker as any).removeEventListener('message', handler as any);
+          clearTimeout(timeout);
           const width = data.width ?? frameOutWidth;
           const height = data.height ?? frameOutHeight;
           resolve({ pixels: new Uint8Array(data.buffer), width, height });
@@ -937,6 +974,7 @@ exportFramesBtn?.addEventListener('click', async () => {
       (worker as any).addEventListener('message', handler);
       worker.postMessage({ id, kind: 'transform', width: w, height: h, channels: 4, config: exportFramesConfigJson, buffer: imgData.data.buffer }, [imgData.data.buffer]);
     });
+
     // Convert RGBA bytes to PNG via a temp canvas
     const outCanvas = new OffscreenCanvas(result.width, result.height);
     const octx = outCanvas.getContext('2d')!;
@@ -946,10 +984,17 @@ exportFramesBtn?.addEventListener('click', async () => {
     const buf = new Uint8Array(await blob.arrayBuffer());
     const fname = `frame_${String(i+1).padStart(5, '0')}.png`;
     addFile(fname, buf);
-    // Simple yield to keep UI responsive
-    if (i % 5 === 0) await new Promise(r => setTimeout(r, 0));
-    (window as any).__exportFrames = i+1;
+
+    // Update frame counter
+    (window as any).__exportFrames = i + 1;
+
+    // Yield after each chunk to keep UI responsive
+    if ((i + 1) % FRAMES_PER_CHUNK === 0) {
+      updateProgress(i + 1);
+      await new Promise(resolve => setTimeout(resolve, YIELD_DELAY_MS));
+    }
   }
+
   // End of archive: two empty blocks
   tarParts.push(new Uint8Array(512));
   tarParts.push(new Uint8Array(512));
@@ -964,7 +1009,9 @@ exportFramesBtn?.addEventListener('click', async () => {
     const a = document.createElement('a'); a.href = url; a.download = 'pixelater_frames.tar'; a.click(); URL.revokeObjectURL(url);
   }
   exporting = false; framesExporting = false; cancelFrames = false;
-  exportHud.classList.remove('active'); if (exportHudTimer) window.clearInterval(exportHudTimer);
+  exportHud.classList.remove('active');
+  exportHud.removeAttribute('title');
+  if (exportHudTimer) window.clearInterval(exportHudTimer);
 });
 
 // Webcam controls
@@ -1074,6 +1121,8 @@ function saveSettings() {
     const cfg = getConfig();
     (cfg as any).custom_hex = getCustomPaletteHex();
     (cfg as any).preview_scale = Number(previewScaleEl?.value);
+    (cfg as any).upscale_x = Number(upscaleXEl?.value);
+    (cfg as any).upscale_y = Number(upscaleYEl?.value);
     localStorage.setItem("pixelater-settings", JSON.stringify(cfg));
   } catch {}
 }
@@ -1095,10 +1144,12 @@ function loadSettings() {
     if (s.hsv_val_mul !== undefined) valMulEl.value = String(s.hsv_val_mul);
     if (s.preview_scale !== undefined && previewScaleEl) previewScaleEl.value = String(s.preview_scale);
     if (s.edge_threshold !== undefined && edgeThEl) edgeThEl.value = String(s.edge_threshold);
+    if (s.upscale_x !== undefined && upscaleXEl) upscaleXEl.value = String(s.upscale_x);
+    if (s.upscale_y !== undefined && upscaleYEl) upscaleYEl.value = String(s.upscale_y);
   } catch {}
 }
 
-[factorEl, depthEl, sobelEl, alphaEl, paletteModeEl, paletteValEl, ditherEl, ditherStrengthEl, svdEl, claheEl, satMulEl, valMulEl, edgeThEl].forEach(el => {
+[factorEl, depthEl, sobelEl, alphaEl, paletteModeEl, paletteValEl, ditherEl, ditherStrengthEl, svdEl, claheEl, satMulEl, valMulEl, edgeThEl, upscaleXEl, upscaleYEl].forEach(el => {
   el.addEventListener("change", saveSettings);
   el.addEventListener("input", debounce(saveSettings, 300));
 });
